@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>封面设计 - 磁带专辑助手</title>
+<link rel="stylesheet" href="assets/app.css">
+<style>
+.canvas-wrap { padding: 10px; }
+.elem-input { width: 100%; padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 13px; }
+.face-panel h2 { font-size: 14px; margin-bottom: 10px; }
+.props .field label { font-size: 12px; }
+.zoom-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">磁带专辑助手<small>把专辑做成可收藏的磁带</small></div>
+    <nav class="nav">
+      <a href="01-最近项目.html">🏠 最近项目</a>
+      <a href="02-导入素材.html" class="active">📁 导入素材</a>
+      <a href="07-设置.html">⚙️ 设置</a>
+    </nav>
+    <div class="foot">v1.0 原型 · 本地运行</div>
+  </aside>
+
+  <div class="main">
+    <div class="topbar">
+      <div class="steps">
+        <div class="step done"><span class="no">✓</span>导入素材</div>
+        <div class="step done"><span class="no">✓</span>歌单核对</div>
+        <div class="step active"><span class="no">3</span>封面设计</div>
+        <div class="step"><span class="no">4</span>导出打印</div>
+      </div>
+    </div>
+
+    <div class="page" style="max-width:1400px;">
+      <div class="page-head">
+        <div>
+          <h1>封面设计 · 标准 J 卡</h1>
+          <div class="sub">梦开始的地方 · 童安格 —— 预览即导出结果（同一份 SVG 渲染）</div>
+        </div>
+        <div class="row">
+          <button class="btn">← 返回歌单</button>
+          <button class="btn">↺ 重置布局</button>
+          <button class="btn primary">下一步：导出打印 →</button>
+        </div>
+      </div>
+
+      <div class="grid side">
+        <!-- 左：版面与元素 -->
+        <div>
+          <div class="card face-panel">
+            <h2>封面规格</h2>
+            <div class="field">
+              <label>模板</label>
+              <select class="input">
+                <option>标准 J 卡（122×122mm + 脊背 12mm + 出血 3mm）</option>
+                <option>自定义尺寸…</option>
+              </select>
+            </div>
+            <div class="check"><input type="checkbox" id="marks" checked><label for="marks">显示出血 / 折线标记</label></div>
+            <div class="check"><input type="checkbox" id="grid"><label for="grid">显示对齐网格</label></div>
+          </div>
+
+          <div class="card face-panel">
+            <h2>版面</h2>
+            <div class="row" style="margin-bottom:12px;">
+              <button class="face-tab active">正面</button>
+              <button class="face-tab">背面</button>
+              <button class="face-tab">脊背</button>
+            </div>
+            <h2 style="font-size:13px;">元素（点击选中）</h2>
+            <div class="elem-row sel">🖼 封面图 <span class="spacer"></span><span class="muted">cover.jpg</span></div>
+            <div class="elem-row">🅰 专辑名标题 <span class="spacer"></span><span class="muted">文本</span></div>
+            <div class="elem-row">🎤 歌手名 <span class="spacer"></span><span class="muted">文本</span></div>
+            <div class="elem-row">☰ A 面曲目 <span class="spacer"></span><span class="muted">文本 · 5 首</span></div>
+            <div class="elem-row">☰ B 面曲目 <span class="spacer"></span><span class="muted">文本 · 5 首</span></div>
+            <button class="btn sm" style="margin-top:6px;">＋ 添加元素</button>
+          </div>
+        </div>
+
+        <!-- 中：画布 -->
+        <div>
+          <div class="zoom-bar">
+            <span class="muted">缩放</span>
+            <button class="btn sm">−</button>
+            <span class="mono">85%</span>
+            <button class="btn sm">＋</button>
+            <span class="spacer"></span>
+            <span class="muted" style="font-size:12px;">画布 265×128 mm（含出血）· 300 DPI 预览</span>
+          </div>
+          <div class="canvas-wrap">
+            <svg viewBox="0 0 1060 512" xmlns="http://www.w3.org/2000/svg">
+              <!-- 出血外框 -->
+              <rect x="0" y="0" width="1060" height="512" fill="#ffffff" stroke="#dc2626" stroke-width="1" stroke-dasharray="6 4"/>
+              <!-- 正面 -->
+              <g>
+                <rect x="12" y="12" width="488" height="488" fill="#f8e3c0"/>
+                <image href="assets/cover-thumb.svg" x="42" y="70" width="428" height="300" preserveAspectRatio="xMidYMid slice"/>
+                <text x="256" y="52" font-size="30" font-weight="700" text-anchor="middle" fill="#7c2d12">梦开始的地方</text>
+                <text x="256" y="415" font-size="18" text-anchor="middle" fill="#9a3412">童安格 · 1989</text>
+                <text x="470" y="478" font-size="13" text-anchor="end" fill="#b45309">A 面 · 22:10</text>
+              </g>
+              <!-- 脊背 -->
+              <g>
+                <rect x="500" y="12" width="48" height="488" fill="#7c2d12"/>
+                <text x="524" y="256" font-size="15" fill="#ffffff" text-anchor="middle" transform="rotate(-90 524 256)">梦开始的地方 · 童安格</text>
+              </g>
+              <!-- 背面 -->
+              <g>
+                <rect x="548" y="12" width="488" height="488" fill="#fdf3e3"/>
+                <text x="578" y="52" font-size="22" font-weight="700" fill="#7c2d12">B 面曲目</text>
+                <g font-size="15" fill="#431407">
+                  <text x="578" y="90">1. 诀别（华视六壮士“林觉民”篇主题曲）　4:46</text>
+                  <text x="578" y="122">2. 我在黑夜里　4:23</text>
+                  <text x="578" y="154">3. 借我一点爱　3:58</text>
+                  <text x="578" y="186">4. 开阔的心（世界不会小）　4:14</text>
+                  <text x="578" y="218">5. 我有多想你　13:37</text>
+                </g>
+                <text x="578" y="262" font-size="13" fill="#92600a">A 面曲目见正面：梦开始的地方 / 等我一起入梦 / 今天的我 / 六月四日 / 耶利亚女郎</text>
+                <rect x="578" y="300" width="150" height="90" fill="#ffffff" stroke="#d6b98c"/>
+                <text x="653" y="340" font-size="12" text-anchor="middle" fill="#92600a">条码 / 编号区</text>
+                <text x="653" y="360" font-size="11" text-anchor="middle" fill="#b08a4f">（可选）</text>
+                <text x="1006" y="478" font-size="13" text-anchor="end" fill="#92600a">总时长 54:20 · 10 曲</text>
+              </g>
+              <!-- 折线 -->
+              <g stroke="#2563eb" stroke-width="1.2" stroke-dasharray="8 5">
+                <line x1="500" y1="12" x2="500" y2="500"/>
+                <line x1="548" y1="12" x2="548" y2="500"/>
+              </g>
+              <text x="524" y="508" font-size="10" text-anchor="middle" fill="#2563eb">折线</text>
+            </svg>
+          </div>
+          <p class="muted" style="font-size:12px;margin-top:8px;">选中元素后可在画布上拖动调整位置；双击文本元素可直接编辑内容。</p>
+        </div>
+
+        <!-- 右：属性与 AI 建议 -->
+        <div>
+          <div class="card props">
+            <h2>元素属性 · 封面图</h2>
+            <div class="field">
+              <label>位置 X / Y（mm）</label>
+              <div class="row"><input class="input" value="10"><input class="input" value="18"></div>
+            </div>
+            <div class="field">
+              <label>宽 × 高（mm）</label>
+              <div class="row"><input class="input" value="107"><input class="input" value="75"></div>
+            </div>
+            <div class="field">
+              <label>缩放</label>
+              <input class="input" type="range" min="0" max="100" value="40">
+            </div>
+            <div class="field">
+              <label>源图</label>
+              <div class="row"><span class="mono">cover.jpg · 868×853</span><button class="btn sm">更换…</button></div>
+            </div>
+            <div class="banner warn" style="margin:0;font-size:12px;">⚠ 源图有效 DPI 约 206，低于导出 300 DPI，放大后可能偏软。</div>
+          </div>
+
+          <div class="card">
+            <h2>✨ AI 设计建议</h2>
+            <div class="llm-stream" style="font-size:12px;">建议已生成：① 按 22 分钟/面拆分为 A 面前 5 曲 + B 面后 5 曲；② 脊背文字「梦开始的地方 · 童安格」竖排；③ 背面曲目按字号 3.2mm 排布……</div>
+            <div class="row">
+              <button class="btn primary sm">全部采纳</button>
+              <button class="btn sm">查看并逐条选择…</button>
+            </div>
+            <p class="muted" style="font-size:12px;margin-top:8px;">建议仅文本信息发送至大模型；采纳前不会改动布局。</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 弹窗：AI 建议逐条选择（?modal=1 查看） -->
+<div class="modal-overlay" id="modal-advise">
+  <div class="modal">
+    <h3>✨ AI 设计建议（逐条选择）</h3>
+    <div class="sub">共 3 条建议，已默认勾选 2 条。</div>
+    <ul class="diff-list">
+      <li><input type="checkbox" checked><span><strong>A/B 面拆分</strong>：按每面约 22 分钟拆分为 5+5，B 面自「诀别」起。</span></li>
+      <li><input type="checkbox" checked><span><strong>脊背文案</strong>：竖排「梦开始的地方 · 童安格」。</span></li>
+      <li><input type="checkbox"><span><strong>配色建议</strong>：标题改用深棕 #7c2d12 呼应封面暖色调。</span></li>
+    </ul>
+    <div class="foot">
+      <button class="btn">取消</button>
+      <button class="btn primary">应用勾选的 2 条</button>
+    </div>
+  </div>
+</div>
+
+<script>
+if (location.search.includes("modal=1")) {
+  document.getElementById("modal-advise").classList.add("show");
+}
+</script>
+</body>
+</html>

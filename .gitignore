@@ -1,0 +1,13 @@
+# Rust / Tauri
+src-tauri/target/
+src-tauri/gen/
+
+# Node / 前端构建产物
+node_modules/
+frontend/dist/
+
+# macOS
+.DS_Store
+
+# 大型验收素材（示例整轨 WAV 约 459MB，不入库；CUE 与封面图保留）
+audios/**/*.wav

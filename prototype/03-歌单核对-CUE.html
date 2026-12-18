@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>歌单核对（CUE 解析）- 磁带专辑助手</title>
+<link rel="stylesheet" href="assets/app.css">
+<style>
+.tb input.title-edit { width: 100%; border: 1px solid transparent; background: transparent; padding: 4px 6px; border-radius: 6px; font-size: 13px; }
+.tb input.title-edit:hover { border-color: var(--border); background: #fff; }
+.tb input.title-edit:focus { outline: none; border-color: var(--accent); background: #fff; }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">磁带专辑助手<small>把专辑做成可收藏的磁带</small></div>
+    <nav class="nav">
+      <a href="01-最近项目.html">🏠 最近项目</a>
+      <a href="02-导入素材.html" class="active">📁 导入素材</a>
+      <a href="07-设置.html">⚙️ 设置</a>
+    </nav>
+    <div class="foot">v1.0 原型 · 本地运行</div>
+  </aside>
+
+  <div class="main">
+    <div class="topbar">
+      <div class="steps">
+        <div class="step done"><span class="no">✓</span>导入素材</div>
+        <div class="step active"><span class="no">2</span>歌单核对</div>
+        <div class="step"><span class="no">3</span>封面设计</div>
+        <div class="step"><span class="no">4</span>导出打印</div>
+      </div>
+    </div>
+
+    <div class="page">
+      <div class="page-head">
+        <div>
+          <h1>歌单核对 · CUE 解析结果</h1>
+          <div class="sub">来源：<span class="mono">童安格.-.[梦开始的地方](1989)[WAV].cue</span>（GBK 已自动转码）</div>
+        </div>
+        <div class="row">
+          <button class="btn">↩ 重新解析</button>
+          <button class="btn">＋ 手动添加曲目</button>
+          <button class="btn primary">确认歌单，去设计封面 →</button>
+        </div>
+      </div>
+
+      <div class="banner warn">
+        ⚠ 曲名中发现 3 处疑似杂质信息（如「[80wusun.com]」来源后缀、广告曲括注），可用 AI 辅助清理。
+        <span class="spacer"></span>
+        <button class="btn sm">✨ AI 清理曲名</button>
+      </div>
+
+      <div class="card">
+        <div class="row wrap" style="margin-bottom:16px;">
+          <div class="field" style="margin:0;min-width:220px;">
+            <label>专辑名</label>
+            <input class="input" value="梦开始的地方">
+          </div>
+          <div class="field" style="margin:0;min-width:160px;">
+            <label>歌手</label>
+            <input class="input" value="童安格">
+          </div>
+          <div class="field" style="margin:0;min-width:120px;">
+            <label>年份</label>
+            <input class="input" value="1989">
+          </div>
+        </div>
+
+        <table class="tb">
+          <thead>
+            <tr>
+              <th style="width:36px;">#</th>
+              <th>曲名（可直接编辑）</th>
+              <th style="width:110px;">起始时间</th>
+              <th style="width:90px;">时长</th>
+              <th style="width:70px;">面</th>
+              <th style="width:90px;">来源</th>
+              <th style="width:120px;">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td>1</td><td><input class="title-edit" value="梦开始的地方"></td><td class="mono">00:00:33</td><td class="mono">04:13</td><td><select class="input sm" style="width:64px;"><option>A</option><option>B</option></select></td><td><span class="badge cue">CUE</span></td><td><button class="btn link">↑</button><button class="btn link">↓</button><button class="btn link">拆分</button><button class="btn link danger">删除</button></td></tr>
+            <tr><td>2</td><td><input class="title-edit" value="等我一起入梦"></td><td class="mono">00:04:46</td><td class="mono">05:39</td><td><select class="input sm" style="width:64px;"><option>A</option><option>B</option></select></td><td><span class="badge cue">CUE</span></td><td><button class="btn link">↑</button><button class="btn link">↓</button><button class="btn link">拆分</button><button class="btn link danger">删除</button></td></tr>
+            <tr class="row-warn"><td>3</td><td><input class="title-edit" value="今天的我（康宝杯汤电视广告曲） ⚠"></td><td class="mono">00:10:25</td><td class="mono">04:10</td><td><select class="input sm" style="width:64px;"><option>A</option><option>B</option></select></td><td><span class="badge cue">CUE</span></td><td><button class="btn link">↑</button><button class="btn link">↓</button><button class="btn link">拆分</button><button class="btn link danger">删除</button></td></tr>
+            <tr><td>4</td><td><input class="title-edit" value="六月四日（我还活着）"></td><td class="mono">00:14:35</td><td class="mono">04:12</td><td><select class="input sm" style="width:64px;"><option>A</option><option>B</option></select></td><td><span class="badge cue">CUE</span></td><td><button class="btn link">↑</button><button class="btn link">↓</button><button class="btn link">拆分</button><button class="btn link danger">删除</button></td></tr>
+            <tr><td>5</td><td><input class="title-edit" value="耶利亚女郎"></td><td class="mono">00:18:47</td><td class="mono">04:31</td><td><select class="input sm" style="width:64px;"><option>A</option><option>B</option></select></td><td><span class="badge cue">CUE</span></td><td><button class="btn link">↑</button><button class="btn link">↓</button><button class="btn link">拆分</button><button class="btn link danger">删除</button></td></tr>
+            <tr><td>6</td><td><input class="title-edit" value="诀别（华视六壮士“林觉民”篇主题曲）"></td><td class="mono">00:23:22</td><td class="mono">04:46</td><td><select class="input sm" style="width:64px;"><option>A</option><option>B</option></select></td><td><span class="badge cue">CUE</span></td><td><button class="btn link">↑</button><button class="btn link">↓</button><button class="btn link">拆分</button><button class="btn link danger">删除</button></td></tr>
+            <tr><td>7</td><td><input class="title-edit" value="我在黑夜里"></td><td class="mono">00:28:08</td><td class="mono">04:23</td><td><select class="input sm" style="width:64px;"><option>A</option><option>B</option></select></td><td><span class="badge cue">CUE</span></td><td><button class="btn link">↑</button><button class="btn link">↓</button><button class="btn link">拆分</button><button class="btn link danger">删除</button></td></tr>
+            <tr><td>8</td><td><input class="title-edit" value="借我一点爱"></td><td class="mono">00:32:31</td><td class="mono">03:58</td><td><select class="input sm" style="width:64px;"><option>A</option><option>B</option></select></td><td><span class="badge cue">CUE</span></td><td><button class="btn link">↑</button><button class="btn link">↓</button><button class="btn link">拆分</button><button class="btn link danger">删除</button></td></tr>
+            <tr class="row-warn"><td>9</td><td><input class="title-edit" value="开阔的心（世界不会小）（大发银翼电视广告曲） ⚠"></td><td class="mono">00:36:29</td><td class="mono">04:14</td><td><select class="input sm" style="width:64px;"><option>A</option><option>B</option></select></td><td><span class="badge cue">CUE</span></td><td><button class="btn link">↑</button><button class="btn link">↓</button><button class="btn link">拆分</button><button class="btn link danger">删除</button></td></tr>
+            <tr><td>10</td><td><input class="title-edit" value="我有多想你"></td><td class="mono">00:40:43</td><td class="mono">13:37</td><td><select class="input sm" style="width:64px;"><option>A</option><option>B</option></select></td><td><span class="badge cue">CUE</span></td><td><button class="btn link">↑</button><button class="btn link">↓</button><button class="btn link">拆分</button><button class="btn link danger">删除</button></td></tr>
+          </tbody>
+        </table>
+
+        <div class="row" style="margin-top:14px;">
+          <div class="stat">
+            <div class="item"><div class="v">10 首</div><div class="k">曲目数</div></div>
+            <div class="item"><div class="v">54:20</div><div class="k">专辑总时长</div></div>
+            <div class="item"><div class="v">04:22</div><div class="k">平均曲目时长</div></div>
+          </div>
+          <span class="spacer"></span>
+          <span class="muted" style="font-size:12px;">已自动保存（500ms 防抖）</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>校验与警告</h2>
+        <ul class="diff-list">
+          <li><span class="badge warn">提示</span><span>曲目 10 时长 13:37 明显偏长，请确认 CUE 末尾 INDEX 是否覆盖全曲（或存在尾轨空白）。</span></li>
+          <li><span class="badge warn">提示</span><span>时间轴无重叠；所有曲目起始时间连续，校验通过。</span></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 弹窗：AI 清理曲名（演示用，点击页面按钮不会真的打开；可加 ?modal=1 查看） -->
+<div class="modal-overlay" id="modal-clean">
+  <div class="modal">
+    <h3>✨ AI 清理曲名</h3>
+    <div class="sub">将向大模型发送：3 条曲名文本（不含音频与封面图）。清理结果需你逐条确认。</div>
+    <div class="llm-stream">建议清理结果（流式返回中… 已完成 3/3）：</div>
+    <ul class="diff-list">
+      <li><span class="badge ok">采纳</span><span class="old">今天的我（康宝杯汤电视广告曲）</span><span class="arrow">→</span><span><strong>今天的我</strong></span></li>
+      <li><span class="badge manual">忽略</span><span class="old">诀别（华视六壮士“林觉民”篇主题曲）</span><span class="arrow">→</span><span>诀别</span></li>
+      <li><span class="badge ok">采纳</span><span class="old">开阔的心（世界不会小）（大发银翼电视广告曲）</span><span class="arrow">→</span><span><strong>开阔的心（世界不会小）</strong></span></li>
+    </ul>
+    <p class="muted" style="font-size:12px;margin-top:8px;">广告曲括注建议删除、副标题建议保留 —— 模型仅供参考，以你的勾选为准。</p>
+    <div class="foot">
+      <button class="btn">取消</button>
+      <button class="btn primary">应用勾选项（2 条）</button>
+    </div>
+  </div>
+</div>
+
+<script>
+if (location.search.includes("modal=1")) {
+  document.getElementById("modal-clean").classList.add("show");
+}
+</script>
+</body>
+</html>

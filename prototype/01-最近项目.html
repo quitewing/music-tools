@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>最近项目 - 磁带专辑助手</title>
+<link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">磁带专辑助手<small>把专辑做成可收藏的磁带</small></div>
+    <nav class="nav">
+      <a href="01-最近项目.html" class="active">🏠 最近项目</a>
+      <a href="07-设置.html">⚙️ 设置</a>
+    </nav>
+    <div class="foot">v1.0 原型 · 本地运行</div>
+  </aside>
+
+  <div class="main">
+    <div class="page">
+      <div class="page-head">
+        <div>
+          <h1>最近项目</h1>
+          <div class="sub">打开历史专辑项目继续编辑，或新建一个项目</div>
+        </div>
+        <button class="btn primary">＋ 新建项目（导入素材）</button>
+      </div>
+
+      <div class="card">
+        <h2>项目列表 <span class="badge manual">最多保存 10 个</span></h2>
+        <table class="tb">
+          <thead>
+            <tr><th>封面</th><th>专辑</th><th>曲目数</th><th>总时长</th><th>封面状态</th><th>最近打开</th><th>操作</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="thumb" style="background:linear-gradient(135deg,#f59e0b,#dc2626);">封面</span></td>
+              <td><strong>梦开始的地方</strong><div class="muted">童安格 · 1989 · 来源文件夹：audios/童安格-梦开始的地方</div></td>
+              <td>10 首</td>
+              <td class="mono">54:20</td>
+              <td><span class="badge ok">已编排 J 卡</span></td>
+              <td class="muted">今天 20:41</td>
+              <td><button class="btn link">打开</button><button class="btn link">打开所在文件夹</button><button class="btn link danger">删除</button></td>
+            </tr>
+            <tr>
+              <td><span class="thumb" style="background:linear-gradient(135deg,#334155,#0f172a);">封面</span></td>
+              <td><strong>示例专辑（未命名）</strong><div class="muted">歌手未知 · 静音分轨进行中保存</div></td>
+              <td>6 首</td>
+              <td class="mono">41:03</td>
+              <td><span class="badge warn">未设计</span></td>
+              <td class="muted">昨天 22:10</td>
+              <td><button class="btn link">打开</button><button class="btn link">打开所在文件夹</button><button class="btn link danger">删除</button></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h2>空状态说明</h2>
+        <div class="empty">
+          暂无项目。点击「新建项目」导入专辑文件夹（音频 + CUE + 封面图），<br>
+          或直接拖入一个文件夹到本窗口。
+        </div>
+        <p class="muted" style="margin-top:10px;font-size:12px;">删除项目会同时移除应用数据目录中的项目副本（assets/ 内为复制的封面图，不影响你的原始文件）。</p>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

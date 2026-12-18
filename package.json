@@ -1,0 +1,17 @@
+{
+  "name": "tape-album-assistant",
+  "private": true,
+  "version": "0.1.0",
+  "description": "磁带专辑助手：识别专辑歌单并设计可打印磁带封面（Tauri 2 + React）",
+  "workspaces": [
+    "frontend"
+  ],
+  "scripts": {
+    "dev": "npm --prefix frontend run dev",
+    "build": "npm --prefix frontend run build",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}

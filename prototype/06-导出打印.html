@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>导出打印 - 磁带专辑助手</title>
+<link rel="stylesheet" href="assets/app.css">
+<style>
+.preview-mini { border: 1px solid var(--border); border-radius: 8px; padding: 10px; background: #fff; }
+.kv { display: flex; justify-content: space-between; padding: 7px 0; border-bottom: 1px solid #f0f2f4; font-size: 13px; }
+.kv .k { color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">磁带专辑助手<small>把专辑做成可收藏的磁带</small></div>
+    <nav class="nav">
+      <a href="01-最近项目.html">🏠 最近项目</a>
+      <a href="02-导入素材.html" class="active">📁 导入素材</a>
+      <a href="07-设置.html">⚙️ 设置</a>
+    </nav>
+    <div class="foot">v1.0 原型 · 本地运行</div>
+  </aside>
+
+  <div class="main">
+    <div class="topbar">
+      <div class="steps">
+        <div class="step done"><span class="no">✓</span>导入素材</div>
+        <div class="step done"><span class="no">✓</span>歌单核对</div>
+        <div class="step done"><span class="no">✓</span>封面设计</div>
+        <div class="step active"><span class="no">4</span>导出打印</div>
+      </div>
+    </div>
+
+    <div class="page">
+      <div class="page-head">
+        <div>
+          <h1>导出打印</h1>
+          <div class="sub">梦开始的地方 · 标准 J 卡（265×128mm 含出血）</div>
+        </div>
+        <div class="row">
+          <button class="btn">← 返回封面设计</button>
+        </div>
+      </div>
+
+      <div class="grid c2">
+        <div class="card">
+          <h2>导出选项</h2>
+          <div class="field">
+            <label>文件格式</label>
+            <div class="radio-line">
+              <label><input type="radio" name="fmt" checked> PDF（推荐打印）</label>
+              <label><input type="radio" name="fmt"> PNG</label>
+              <label><input type="radio" name="fmt"> JPG</label>
+            </div>
+          </div>
+          <div class="field">
+            <label>分辨率</label>
+            <select class="input">
+              <option>300 DPI（推荐，约 3130×1512 px）</option>
+              <option>150 DPI（草稿校对）</option>
+              <option>600 DPI（高质量，文件较大）</option>
+            </select>
+          </div>
+          <div class="check"><input type="checkbox" id="m1" checked><label for="m1">包含折线 / 出血标记</label></div>
+          <div class="check"><input type="checkbox" id="m2" checked><label for="m2">包含尺寸标注（1:1 比例说明与 DPI 注记）</label></div>
+          <div class="field">
+            <label>输出位置</label>
+            <div class="row">
+              <input class="input" value="~/Desktop/梦开始的地方-封面-J卡-300dpi.pdf">
+              <button class="btn">浏览…</button>
+            </div>
+          </div>
+          <button class="btn primary" style="width:100%;justify-content:center;">导出</button>
+        </div>
+
+        <div class="card">
+          <h2>导出预览</h2>
+          <div class="preview-mini">
+            <svg viewBox="0 0 1060 512" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;">
+              <rect width="1060" height="512" fill="#ffffff"/>
+              <rect x="12" y="12" width="488" height="488" fill="#f8e3c0"/>
+              <image href="assets/cover-thumb.svg" x="42" y="70" width="428" height="300" preserveAspectRatio="xMidYMid slice"/>
+              <text x="256" y="52" font-size="30" font-weight="700" text-anchor="middle" fill="#7c2d12">梦开始的地方</text>
+              <rect x="500" y="12" width="48" height="488" fill="#7c2d12"/>
+              <rect x="548" y="12" width="488" height="488" fill="#fdf3e3"/>
+              <g stroke="#2563eb" stroke-width="1.2" stroke-dasharray="8 5">
+                <line x1="500" y1="12" x2="500" y2="500"/>
+                <line x1="548" y1="12" x2="548" y2="500"/>
+              </g>
+              <rect x="0.5" y="0.5" width="1059" height="511" fill="none" stroke="#dc2626" stroke-dasharray="6 4"/>
+              <text x="530" y="510" font-size="11" text-anchor="middle" fill="#6b7280">265 × 128 mm（含出血）· 300 DPI · 1:1 打印</text>
+            </svg>
+          </div>
+          <div style="margin-top:12px;">
+            <div class="kv"><span class="k">物理尺寸</span><span class="mono">265 × 128 mm（含 3mm 出血）</span></div>
+            <div class="kv"><span class="k">输出像素</span><span class="mono">3130 × 1512 px @ 300 DPI</span></div>
+            <div class="kv"><span class="k">装订提示</span><span>沿蓝色折线折叠，脊背对折后用双面胶固定</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="banner warn" style="margin-top:2px;">
+        ⚠ 源封面图有效 DPI 约 206，低于导出分辨率 300，打印后大面积区域可能偏软；如需更锐利请更换更高分辨率封面图。
+      </div>
+
+      <div class="card">
+        <h2>导出结果（成功状态示例）</h2>
+        <div class="row">
+          <span class="badge ok">✓ 导出完成</span>
+          <span class="mono">~/Desktop/梦开始的地方-封面-J卡-300dpi.pdf · 8.2MB · 3130×1512px</span>
+          <span class="spacer"></span>
+          <button class="btn sm">打开所在文件夹</button>
+          <button class="btn sm">再导出一份…</button>
+        </div>
+        <p class="muted" style="font-size:12px;margin-top:10px;">失败状态示例：磁盘空间不足 / 输出路径无写入权限 —— 错误原因会在此处明确提示，并可一键重试。</p>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

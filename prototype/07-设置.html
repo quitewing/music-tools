@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>设置 - 磁带专辑助手</title>
+<link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">磁带专辑助手<small>把专辑做成可收藏的磁带</small></div>
+    <nav class="nav">
+      <a href="01-最近项目.html">🏠 最近项目</a>
+      <a href="02-导入素材.html">📁 导入素材</a>
+      <a href="07-设置.html" class="active">⚙️ 设置</a>
+    </nav>
+    <div class="foot">v1.0 原型 · 本地运行</div>
+  </aside>
+
+  <div class="main">
+    <div class="page" style="max-width:820px;">
+      <div class="page-head">
+        <div>
+          <h1>设置</h1>
+          <div class="sub">大模型服务、默认导出参数与隐私说明</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>大模型服务（可选）</h2>
+        <div class="banner info">使用 OpenAI 兼容接口。未配置时，歌单解析、封面编排与导出等核心功能不受影响，仅 AI 辅助按钮不可用。</div>
+        <div class="check" style="margin-bottom:14px;">
+          <input type="checkbox" id="llm-on" checked>
+          <label for="llm-on"><strong>启用大模型辅助</strong></label>
+        </div>
+        <div class="field">
+          <label>服务地址（Base URL）</label>
+          <input class="input" value="https://api.example.com/v1">
+          <div class="hint">需兼容 OpenAI Chat Completions 格式；本地服务如 http://127.0.0.1:11434/v1 亦可</div>
+        </div>
+        <div class="field">
+          <label>模型名称</label>
+          <input class="input" value="gpt-4o-mini">
+        </div>
+        <div class="field">
+          <label>API 密钥</label>
+          <div class="row">
+            <input class="input" type="password" value="··········" disabled>
+            <button class="btn">更换…</button>
+            <button class="btn">清除</button>
+          </div>
+          <div class="hint">密钥保存在系统钥匙串中，界面永不回显明文。<span class="badge ok">已设置</span></div>
+        </div>
+        <div class="field">
+          <label>温度（temperature）</label>
+          <input class="input" type="number" value="0.3" style="width:120px;">
+        </div>
+        <div class="row">
+          <button class="btn primary">测试连接</button>
+          <span class="muted" style="font-size:13px;">✓ 连接正常 · 延迟 320ms · 模型：gpt-4o-mini-2024</span>
+        </div>
+        <p class="muted" style="font-size:12px;margin-top:10px;">失败状态示例：连接超时（60s）—— 请检查地址与网络；失败时 AI 辅助按钮自动置灰。</p>
+      </div>
+
+      <div class="card">
+        <h2>默认导出参数</h2>
+        <div class="grid c2">
+          <div class="field" style="margin:0;">
+            <label>默认分辨率</label>
+            <select class="input"><option>300 DPI</option><option>150 DPI</option><option>600 DPI</option></select>
+          </div>
+          <div class="field" style="margin:0;">
+            <label>JPG 质量</label>
+            <input class="input" type="number" value="92">
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>隐私与数据</h2>
+        <ul class="diff-list">
+          <li><span>🔒 音频与封面图片仅在本地处理，<strong>不会上传</strong>。</span></li>
+          <li><span>📤 使用 AI 辅助时仅发送必要文本：文件名、歌手/专辑名、曲名列表、图片尺寸描述。</span></li>
+          <li><span>📁 项目数据保存在应用数据目录（projects/），删除项目即删除副本，不影响原始素材。</span></li>
+        </ul>
+        <div class="row" style="margin-top:10px;">
+          <button class="btn sm">查看 AI 辅助将发送的内容…</button>
+          <button class="btn sm">打开应用数据目录</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>关于</h2>
+        <div class="muted" style="font-size:13px;">磁带专辑助手 v1.0 原型 · Tauri 2 + React · 中文字体：Noto Sans SC（SIL OFL）</div>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

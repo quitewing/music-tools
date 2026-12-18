@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>歌单核对（静音分轨）- 磁带专辑助手</title>
+<link rel="stylesheet" href="assets/app.css">
+<style>
+.timeline { position: relative; height: 54px; background: #f1f3f6; border-radius: 8px; margin: 6px 0 16px; overflow: hidden; }
+.timeline .wave { position: absolute; inset: 0; display: flex; align-items: flex-end; gap: 2px; padding: 8px 6px; }
+.timeline .wave i { flex: 1; background: #c7d2e8; border-radius: 1px; }
+.timeline .wave i.quiet { background: #f3b8b8; }
+.timeline .cut { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--accent); }
+.timeline .cut b { position: absolute; top: 2px; left: 4px; font-size: 10px; color: var(--accent); font-weight: 600; }
+.timeline .scale { position: absolute; bottom: 2px; left: 6px; right: 6px; display: flex; justify-content: space-between; font-size: 10px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">磁带专辑助手<small>把专辑做成可收藏的磁带</small></div>
+    <nav class="nav">
+      <a href="01-最近项目.html">🏠 最近项目</a>
+      <a href="02-导入素材.html" class="active">📁 导入素材</a>
+      <a href="07-设置.html">⚙️ 设置</a>
+    </nav>
+    <div class="foot">v1.0 原型 · 本地运行</div>
+  </aside>
+
+  <div class="main">
+    <div class="topbar">
+      <div class="steps">
+        <div class="step done"><span class="no">✓</span>导入素材</div>
+        <div class="step active"><span class="no">2</span>歌单核对</div>
+        <div class="step"><span class="no">3</span>封面设计</div>
+        <div class="step"><span class="no">4</span>导出打印</div>
+      </div>
+    </div>
+
+    <div class="page">
+      <div class="page-head">
+        <div>
+          <h1>歌单核对 · 静音分轨结果</h1>
+          <div class="sub">未检测到 CUE 文件，已对整轨音频 <span class="mono">demo-album.wav</span>（54:20）进行静音检测分轨</div>
+        </div>
+        <div class="row">
+          <button class="btn">⚙ 分轨参数…</button>
+          <button class="btn">↻ 重新分轨</button>
+          <button class="btn primary">确认歌单，去设计封面 →</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>分轨进度（进行中示例）</h2>
+        <div class="row">
+          <div class="progress" style="flex:1;"><i style="width:62%;"></i></div>
+          <span class="muted mono">33:37 / 54:20 · 已发现 7 个切分点</span>
+          <button class="btn sm">取消</button>
+        </div>
+        <p class="muted" style="font-size:12px;margin-top:8px;">分块流式解码（1 秒块 / 0.5 秒步长），内存占用恒定；完成前即可看到已切出的曲目。</p>
+      </div>
+
+      <div class="card">
+        <h2>音频时间轴与切分点</h2>
+        <div class="timeline">
+          <div class="wave">
+            <i style="height:70%"></i><i style="height:85%"></i><i style="height:60%"></i><i style="height:40%"></i><i class="quiet" style="height:8%"></i><i class="quiet" style="height:5%"></i><i style="height:75%"></i><i style="height:90%"></i><i style="height:55%"></i><i style="height:35%"></i><i class="quiet" style="height:6%"></i><i style="height:65%"></i><i style="height:80%"></i><i style="height:50%"></i><i style="height:72%"></i><i style="height:88%"></i><i style="height:45%"></i><i class="quiet" style="height:7%"></i><i style="height:68%"></i><i style="height:82%"></i><i style="height:58%"></i><i style="height:76%"></i><i style="height:64%"></i><i style="height:48%"></i>
+          </div>
+          <div class="cut" style="left:14%;"><b>1</b></div>
+          <div class="cut" style="left:30%;"><b>2</b></div>
+          <div class="cut" style="left:47%;"><b>3</b></div>
+          <div class="cut" style="left:61%;"><b>4</b></div>
+          <div class="cut" style="left:78%;"><b>5</b></div>
+          <div class="scale"><span>00:00</span><span>13:35</span><span>27:10</span><span>40:45</span><span>54:20</span></div>
+        </div>
+        <p class="muted" style="font-size:12px;">红色为检测到的静音段（低于 −40 dBFS 且持续 ≥ 2 秒），蓝色竖线为切分点；点击切分点可拖动微调。</p>
+      </div>
+
+      <div class="card">
+        <h2>曲目列表 <span class="badge manual">名称待补充</span></h2>
+        <div class="banner info">💡 可先用 AI 根据专辑信息推断曲目名（推断结果需你确认），或手动逐条输入。</div>
+        <div class="row" style="margin-bottom:12px;">
+          <button class="btn sm">✨ AI 推断曲目名</button>
+          <span class="muted" style="font-size:12px;">将发送：文件名「demo-album」、专辑名（你填写的内容）等文本信息</span>
+        </div>
+        <table class="tb">
+          <thead>
+            <tr><th style="width:36px;">#</th><th>曲名</th><th style="width:110px;">起始时间</th><th style="width:90px;">时长</th><th style="width:70px;">面</th><th style="width:90px;">来源</th><th style="width:120px;">操作</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>1</td><td><input class="input sm" placeholder="输入曲名…"></td><td class="mono">00:00:00</td><td class="mono">07:36</td><td><select class="input sm" style="width:64px;"><option>A</option><option>B</option></select></td><td><span class="badge silence">分轨</span></td><td><button class="btn link">↑</button><button class="btn link">↓</button><button class="btn link danger">删除</button></td></tr>
+            <tr><td>2</td><td><input class="input sm" placeholder="输入曲名…"></td><td class="mono">00:07:36</td><td class="mono">05:02</td><td><select class="input sm" style="width:64px;"><option>A</option><option>B</option></select></td><td><span class="badge silence">分轨</span></td><td><button class="btn link">↑</button><button class="btn link">↓</button><button class="btn link danger">删除</button></td></tr>
+            <tr><td>3</td><td><input class="input sm" placeholder="输入曲名…"></td><td class="mono">00:12:38</td><td class="mono">08:14</td><td><select class="input sm" style="width:64px;"><option>A</option><option>B</option></select></td><td><span class="badge silence">分轨</span></td><td><button class="btn link">↑</button><button class="btn link">↓</button><button class="btn link danger">删除</button></td></tr>
+            <tr><td>4</td><td><input class="input sm" placeholder="输入曲名…"></td><td class="mono">00:20:52</td><td class="mono">06:41</td><td><select class="input sm" style="width:64px;"><option>A</option><option>B</option></select></td><td><span class="badge silence">分轨</span></td><td><button class="btn link">↑</button><button class="btn link">↓</button><button class="btn link danger">删除</button></td></tr>
+            <tr><td>5</td><td><input class="input sm" placeholder="输入曲名…"></td><td class="mono">00:27:33</td><td class="mono">09:05</td><td><select class="input sm" style="width:64px;"><option>A</option><option>B</option></select></td><td><span class="badge silence">分轨</span></td><td><button class="btn link">↑</button><button class="btn link">↓</button><button class="btn link danger">删除</button></td></tr>
+            <tr><td>6</td><td><input class="input sm" placeholder="输入曲名…"></td><td class="mono">00:36:38</td><td class="mono">07:58</td><td><select class="input sm" style="width:64px;"><option>A</option><option>B</option></select></td><td><span class="badge silence">分轨</span></td><td><button class="btn link">↑</button><button class="btn link">↓</button><button class="btn link danger">删除</button></td></tr>
+            <tr><td>7</td><td><input class="input sm" placeholder="输入曲名…"></td><td class="mono">00:44:36</td><td class="mono">09:44</td><td><select class="input sm" style="width:64px;"><option>A</option><option>B</option></select></td><td><span class="badge silence">分轨</span></td><td><button class="btn link">↑</button><button class="btn link">↓</button><button class="btn link danger">删除</button></td></tr>
+          </tbody>
+        </table>
+        <div class="row" style="margin-top:14px;">
+          <button class="btn sm">＋ 手动添加曲目</button>
+          <span class="spacer"></span>
+          <div class="stat">
+            <div class="item"><div class="v">7 首</div><div class="k">当前曲目</div></div>
+            <div class="item"><div class="v">54:20</div><div class="k">专辑总时长</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 弹窗：分轨参数 -->
+<div class="modal-overlay" id="modal-params">
+  <div class="modal" style="width:460px;">
+    <h3>⚙ 分轨参数</h3>
+    <div class="sub">调整后将重新执行静音检测（约 3–5 分钟）。</div>
+    <div class="field">
+      <label>静音阈值（dBFS）</label>
+      <input class="input" type="number" value="-40">
+      <div class="hint">默认 −40；调高（如 −30）更灵敏，可能切出更多段落</div>
+    </div>
+    <div class="field">
+      <label>最短静音时长（秒）</label>
+      <input class="input" type="number" value="2">
+      <div class="hint">静音持续超过该值才作为切分点，默认 2 秒</div>
+    </div>
+    <div class="field">
+      <label>最短曲目时长（秒）</label>
+      <input class="input" type="number" value="60">
+      <div class="hint">过滤过短的误切分段，默认 60 秒</div>
+    </div>
+    <div class="foot">
+      <button class="btn">取消</button>
+      <button class="btn primary">应用并重新分轨</button>
+    </div>
+  </div>
+</div>
+
+<!-- 弹窗：AI 推断曲目名 -->
+<div class="modal-overlay" id="modal-llm">
+  <div class="modal">
+    <h3>✨ AI 推断曲目名</h3>
+    <div class="sub">发送内容：专辑名「示例专辑」、文件名「demo-album」、当前 7 个切分时间轴（纯文本，不含音频）。</div>
+    <div class="llm-stream">模型返回（流式）：检测到 7 段音轨。因无法联网核实该专辑，以下为基于常见格式的占位推断，请人工核对后再使用——</div>
+    <ul class="diff-list">
+      <li><span class="badge ok">采纳</span><span>曲目 1 → <strong>第一首（待核对）</strong></span></li>
+      <li><span class="badge ok">采纳</span><span>曲目 2 → <strong>第二首（待核对）</strong></span></li>
+      <li><span class="badge manual">忽略</span><span>曲目 3 → 第三首（待核对）</span></li>
+    </ul>
+    <p class="muted" style="font-size:12px;">推断结果仅作参考，未确认前不会写入歌单；时间轴以静音检测为准。</p>
+    <div class="foot">
+      <button class="btn">取消</button>
+      <button class="btn primary">应用勾选项</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const q = location.search;
+if (q.includes("modal=1")) document.getElementById("modal-llm").classList.add("show");
+if (q.includes("params=1")) document.getElementById("modal-params").classList.add("show");
+</script>
+</body>
+</html>

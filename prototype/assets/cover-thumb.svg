@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 428 300">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fbbf24"/>
+      <stop offset="0.55" stop-color="#f97316"/>
+      <stop offset="1" stop-color="#b45309"/>
+    </linearGradient>
+  </defs>
+  <rect width="428" height="300" fill="url(#sky)"/>
+  <circle cx="214" cy="190" r="70" fill="#fff7ed" opacity="0.9"/>
+  <path d="M0 230 Q 107 180 214 225 T 428 215 V 300 H 0 Z" fill="#7c2d12" opacity="0.85"/>
+  <path d="M0 255 Q 140 215 280 250 T 428 245 V 300 H 0 Z" fill="#431407" opacity="0.9"/>
+  <text x="214" y="120" font-size="34" text-anchor="middle" fill="#7c2d12" font-family="PingFang SC, sans-serif" font-weight="700">封面图区域</text>
+  <text x="214" y="150" font-size="14" text-anchor="middle" fill="#9a3412" font-family="PingFang SC, sans-serif">cover.jpg（原型占位）</text>
+</svg>

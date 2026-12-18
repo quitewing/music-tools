@@ -1,0 +1,93 @@
+# AGENTS.md — 《磁带专辑助手》项目指引
+
+> 本文件面向所有参与开发的 AI 助手/开发者。**每次开始工作前先通读本文件**，它包含项目全貌、约定与当前进度。
+> 全部回答与交流使用中文。
+
+## 1. 项目是什么
+
+「磁带专辑助手」（`tape-album-assistant`）是一款个人桌面应用：把专辑素材加工为可收藏、可打印的磁带（卡带）风格作品。两大核心功能：
+
+1. **歌曲列表识别**：导入专辑音频（整轨 WAV+CUE / 多文件 / 仅整轨），识别曲目列表、每首时长与专辑总时长。
+2. **磁带封面设计**：基于封面图与标准 J 卡模板排版，导出可打印的 PDF / PNG / JPG。
+
+大模型（OpenAI 兼容接口）仅作为可选辅助；**未配置大模型时核心功能必须完整可用**（FR5 降级要求）。
+
+## 2. 必读文档（按顺序）
+
+| 文档 | 用途 |
+| --- | --- |
+| `docs/需求文档.md` | 功能需求 FR1–FR5、非功能需求、5 条验收标准 |
+| `docs/架构设计文档.md` | 技术选型、模块划分、数据结构（§4）、IPC 清单（§5）、降级矩阵（§7.2） |
+| `docs/开发计划.md` | **任务清单 T0.1–T3.4**，每个任务含目标/文件范围/测试要求/DoD，以及依赖拓扑 |
+| `prototype/` | 高保真 HTML 界面原型（各页面实现时对照） |
+| `prompts.md` | 最初的原始需求记录 |
+
+**工作准则**：严格按 `docs/开发计划.md` 的任务顺序与依赖拓扑执行，不跨阶段跳任务；每个任务完成后按该任务的「测试要求」与「完成标准（DoD）」自检。
+
+## 3. 技术栈与工程约定
+
+- **框架**：Tauri 2（Rust 后端 + Web 前端）；前端 React 18 + TypeScript + Vite，路由用 **HashRouter**；状态管理 Zustand（后续任务引入）。
+- **语言**：Rust stable（本机 1.95）、Node 22+、macOS（Xcode CLT 已装）。
+- **重计算在 Rust 后端**：音频解析、分轨、光栅化、PDF 全部在后端；前端只做交互与预览。
+- **单一事实源渲染**：封面布局数据 → SVG 是唯一设计产物，预览与导出共用同一份 SVG。
+- **流式处理大文件**：任何环节不得将整段音频载入内存（验收素材约 459MB WAV）。
+- **命名**：前端页面/组件文件名用中文（如 `frontend/src/pages/导入.tsx`），与原型页对应；Rust 侧用英文模块名。
+- **共享类型**：前后端同构定义，Rust 侧 `#[serde(rename_all = "camelCase")]`，字段以架构文档 §4 为准。
+- **界面全中文**，含所有错误提示；不允许裸英文报错外露。
+
+## 4. 目录结构
+
+```
+├── frontend/            # React + TS + Vite 前端
+│   └── src/{pages,components,styles}/
+├── src-tauri/           # Rust 后端（Tauri 2）
+│   └── src/
+│       ├── commands.rs  # IPC 命令入口（目前仅有示例命令 ping）
+│       └── {importer,audio,album,llm,cover,export,config}/  # 领域模块骨架
+├── docs/                # 需求 / 架构 / 开发计划
+├── prototype/           # 高保真原型（只读参考，不改）
+├── assets/app-icon.png  # 应用图标源图（scripts/generate-icon.mjs 生成）
+├── scripts/             # 辅助脚本
+└── audios/              # 验收素材：童安格-梦开始的地方（GBK CUE + 459MB WAV + 封面图）
+```
+
+注意：`audios/**/*.wav` 已加入 `.gitignore`（体积原因）；CUE 与封面图保留。
+
+## 5. 如何运行与验证
+
+```bash
+npm install          # 安装依赖（根 + frontend 工作区）
+npx tauri dev        # 开发模式（Vite 端口 1420 + Tauri 窗口）
+npm run build        # 前端构建检查（tsc + vite build）
+cd src-tauri && cargo check && cargo test   # 后端检查与测试
+```
+
+每个任务合并前的基线要求：`cargo test` + `npm run build` 全绿。
+
+## 6. 当前进度（截至 2026-12-18）
+
+**Phase 0 进行中：T0.1 已完成，下一个任务是 T0.2。**
+
+> **强制规则：每完成 `docs/开发计划.md` 中指定的一个任务（T 编号），必须立即更新本表的对应行**——状态改为 ✅ 并标注完成日期，备注里写清关键实现点、验证结果与任何偏离计划之处；同时更新表格上方的「当前进度」一句话摘要。未完成的任务不要改动状态。此规则优先于一切，任何会话完成任务后都要执行。
+
+| 任务 | 状态 | 说明 |
+| --- | --- | --- |
+| T0.1 项目脚手架与应用壳 | ✅ 已完成 | Tauri 2 + React/Vite 工程、导航壳（侧边栏 + 四步顶栏）、6 个占位页、全套图标、README/.gitignore；`npm run build`、`cargo check/test`、`npx tauri dev` 均已验证通过 |
+| T0.2 共享类型与 IPC/事件骨架 | ⬜ 未开始（**下一步**） | 落地架构文档 §4 双侧类型、`bridge.ts`、`ping` 扩展、`job://progress` 事件样板 |
+| T0.3 配置与密钥管理（设置页） | ⬜ 未开始 | |
+| T1.1–T1.7（Phase 1 主链路 MVP） | ⬜ 未开始 | 导入→CUE 歌单→核对编辑→J 卡封面→导出 PDF |
+| T2.1–T2.5（Phase 2 扩展） | ⬜ 未开始 | 静音分轨 + LLM 三项辅助 |
+| T3.1–T3.4（Phase 3 收尾） | ⬜ 未开始 | 降级矩阵、性能、验收与发布 |
+
+**完成某任务后必须更新本表的对应行**（状态、完成日期、关键备注），这是本文件的维护要求。
+
+已知事实备注：
+
+- Tauri CLI 未全局安装，用 `npx tauri`（根 `package.json` 已含 `@tauri-apps/cli` devDependency）。
+- `tauri.conf.json` 的 `beforeDevCommand/beforeBuildCommand` 相对**项目根**（不是 `src-tauri/`）。
+- 仓库尚未 `git init`（首个 commit 前注意 WAV 已被 ignore）。
+- 需求文档第 6 节有 3 个「待确认事项」，其中 **J 卡尺寸规格清单** 会影响 T1.5，动工前需与用户确认（当前架构文档默认：正面 122×122mm + 脊 12mm + 背面 122×122mm + 3mm 出血）。
+
+## 7. 验收素材
+
+`audios/童安格-梦开始的地方/`：整轨 WAV（约 459MB，54:20）+ **GBK 编码** CUE（10 首曲目）+ cover.jpg（868×853）。需求文档第 5 节的 5 条验收标准全部以此素材为准（CUE 解析、静音分轨、J 卡导出、无 LLM 降级）。

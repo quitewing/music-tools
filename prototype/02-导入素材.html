@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>导入素材 - 磁带专辑助手</title>
+<link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">磁带专辑助手<small>把专辑做成可收藏的磁带</small></div>
+    <nav class="nav">
+      <a href="01-最近项目.html">🏠 最近项目</a>
+      <a href="02-导入素材.html" class="active">📁 导入素材</a>
+      <a href="07-设置.html">⚙️ 设置</a>
+    </nav>
+    <div class="foot">v1.0 原型 · 本地运行</div>
+  </aside>
+
+  <div class="main">
+    <div class="topbar">
+      <div class="steps">
+        <div class="step active"><span class="no">1</span>导入素材</div>
+        <div class="step"><span class="no">2</span>歌单核对</div>
+        <div class="step"><span class="no">3</span>封面设计</div>
+        <div class="step"><span class="no">4</span>导出打印</div>
+      </div>
+    </div>
+
+    <div class="page">
+      <div class="page-head">
+        <div>
+          <h1>导入素材</h1>
+          <div class="sub">已导入文件夹：<span class="mono">audios/童安格-梦开始的地方/</span></div>
+        </div>
+        <div class="row">
+          <button class="btn">选择文件…</button>
+          <button class="btn primary">下一步：识别歌单</button>
+        </div>
+      </div>
+
+      <div class="dropzone">
+        <div class="big">将专辑文件夹拖到这里，或点击按钮选择</div>
+        支持：WAV / MP3 / FLAC / M4A / OGG 音频、CUE 索引、JPG / PNG / WebP 封面图
+        <div class="op">
+          <button class="btn primary">选择文件夹…</button>
+          <button class="btn">追加文件…</button>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:16px;">
+        <h2>探测结果（共 3 项素材，全部就绪）</h2>
+        <table class="tb">
+          <thead>
+            <tr><th>类型</th><th>文件</th><th>探测信息</th><th>状态</th><th>用途</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>🎵 音频</td>
+              <td class="mono">童安格.-.[梦开始的地方](1989)[WAV].wav</td>
+              <td class="mono">WAV · 16bit · 44100Hz · 立体声 · 54:20 · 459MB</td>
+              <td><span class="badge ok">可解析</span></td>
+              <td class="muted">整轨音频（含 10 首歌）</td>
+            </tr>
+            <tr>
+              <td>📑 CUE</td>
+              <td class="mono">童安格.-.[梦开始的地方](1989)[WAV].cue</td>
+              <td>GBK 编码 · 10 条曲目 · 专辑/歌手信息完整</td>
+              <td><span class="badge ok">可解析</span></td>
+              <td class="muted">曲目索引（自动配对到上方音频）</td>
+            </tr>
+            <tr>
+              <td>🖼 图片</td>
+              <td class="mono">cover.jpg</td>
+              <td>JPG · 868×853 px · 600 DPI（有效）</td>
+              <td><span class="badge ok">已就绪</span></td>
+              <td class="muted">封面主视觉（已复制到项目 assets/）</td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="row" style="margin-top:12px;">
+          <span class="muted">检测到 1 个 CUE 文件，将自动配对同名 WAV 音频</span>
+          <span class="spacer"></span>
+          <button class="btn sm">手动指定配对…</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>异常素材处理</h2>
+        <table class="tb">
+          <thead>
+            <tr><th>类型</th><th>文件</th><th>状态</th><th>说明</th><th>操作</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>🎵 音频</td>
+              <td class="mono">示例-无法识别格式.aac</td>
+              <td><span class="badge error">无法解析</span></td>
+              <td class="muted">编码格式不受支持，可忽略该文件或使用其他音频</td>
+              <td><button class="btn link">忽略</button><button class="btn link danger">移除</button></td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="muted" style="margin-top:10px;font-size:12px;">提示：大音频文件（如 459MB WAV）只做元数据探测，秒级完成；音频内容不会离开本机。</p>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>
