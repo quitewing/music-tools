@@ -41,8 +41,13 @@ pub fn run() {
             commands::set_config,
             commands::set_api_key,
             commands::has_api_key,
-            commands::delete_api_key
+            commands::delete_api_key,
+            commands::pick_folder,
+            commands::pick_files,
+            commands::import_folder,
+            commands::import_files
         ])
+        .plugin(tauri_plugin_dialog::init())
         .run(tauri::generate_context!())
         .expect("应用启动失败");
 }

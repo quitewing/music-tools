@@ -1,12 +1,3 @@
-/**
- * IPC 桥接层（T0.2）：command 调用封装 + 事件订阅封装。
- *
- * 约定：
- * - 所有 command 经 `invokeCmd` 调用，Rust `Err` 统一转换为结构化 `BridgeError`（含错误码）；
- * - 长任务事件（job://progress / done / error）经 `subscribeJob` 订阅，
- *   返回的句柄调用 `.cancel()` 即取消订阅；支持按 jobId 过滤。
- */
-
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
@@ -15,6 +6,7 @@ import type {
   BridgeError,
   DemoJobRequest,
   DemoJobResult,
+  ImportResult,
   JobDonePayload,
   JobErrorPayload,
   JobProgressPayload,
@@ -165,4 +157,26 @@ export function hasApiKey(): Promise<boolean> {
 /** 清除密钥 */
 export function deleteApiKey(): Promise<void> {
   return invokeCmd<void>("delete_api_key");
+}
+
+/* ---------- 导入（T1.1，FR1） ---------- */
+
+/** 选择专辑文件夹（取消返回 null） */
+export function pickFolder(): Promise<string | null> {
+  return invokeCmd<string | null>("pick_folder");
+}
+
+/** 多选音频/封面/CUE 文件（取消返回 null） */
+export function pickFiles(): Promise<string[] | null> {
+  return invokeCmd<string[] | null>("pick_files");
+}
+
+/** 导入文件夹（扫描归类 + 探测 + 建项目目录） */
+export function importFolder(path: string): Promise<ImportResult> {
+  return invokeCmd<ImportResult>("import_folder", { path });
+}
+
+/** 导入多选文件 */
+export function importFiles(paths: string[]): Promise<ImportResult> {
+  return invokeCmd<ImportResult>("import_files", { paths });
 }

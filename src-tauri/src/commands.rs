@@ -19,6 +19,95 @@ use crate::album::model::{
 };
 use crate::config;
 
+/* ---------- 导入（T1.1，FR1） ---------- */
+
+fn file_path_to_string(path: tauri_plugin_dialog::FilePath) -> Option<String> {
+    match path {
+        tauri_plugin_dialog::FilePath::Path(pb) => Some(pb.to_string_lossy().to_string()),
+        tauri_plugin_dialog::FilePath::Url(_) => None, // 桌面端不涉及
+    }
+}
+
+/// 选择专辑文件夹（前端对话框；取消返回 null）。
+#[tauri::command]
+pub async fn pick_folder(app: tauri::AppHandle) -> Result<Option<String>, BridgeError> {
+    use tauri_plugin_dialog::DialogExt;
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.dialog()
+        .file()
+        .set_title("选择专辑文件夹")
+        .pick_folder(move |path| {
+            let _ = tx.send(path.and_then(file_path_to_string));
+        });
+    rx.await.map_err(|e| to_bridge_error(e))
+}
+
+/// 多选音频/图片/CUE 文件（取消返回 null）。
+#[tauri::command]
+pub async fn pick_files(app: tauri::AppHandle) -> Result<Option<Vec<String>>, BridgeError> {
+    use tauri_plugin_dialog::DialogExt;
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.dialog()
+        .file()
+        .set_title("选择音频/封面/CUE 文件")
+        .add_filter(
+            "音频与素材",
+            &[
+                "wav", "mp3", "flac", "m4a", "ogg", "aac", "cue", "jpg", "jpeg", "png", "webp",
+            ],
+        )
+        .pick_files(move |paths| {
+            let _ = tx.send(paths.map(|list| list.into_iter().filter_map(file_path_to_string).collect()));
+        });
+    rx.await.map_err(|e| to_bridge_error(e))
+}
+
+fn projects_dir(app: &tauri::AppHandle) -> Result<std::path::PathBuf, BridgeError> {
+    use tauri::Manager;
+    let dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| {
+            BridgeError::new(
+                JobErrorCode::Io.to_string(),
+                format!("无法定位应用数据目录：{e}"),
+            )
+        })?
+        .join("projects");
+    Ok(dir)
+}
+
+/// 导入文件夹：扫描归类 + 探测 + 建项目目录（重复导入复用项目 id）。
+#[tauri::command]
+pub async fn import_folder(
+    app: tauri::AppHandle,
+    path: String,
+) -> Result<crate::album::model::ImportResult, BridgeError> {
+    let dir = projects_dir(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::importer::import_folder(std::path::Path::new(&path), &dir)
+    })
+    .await
+    .map_err(|e| to_bridge_error(e))?
+    .map_err(to_bridge_error)
+}
+
+/// 导入多选文件。
+#[tauri::command]
+pub async fn import_files(
+    app: tauri::AppHandle,
+    paths: Vec<String>,
+) -> Result<crate::album::model::ImportResult, BridgeError> {
+    let dir = projects_dir(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let buffers: Vec<std::path::PathBuf> = paths.iter().map(std::path::PathBuf::from).collect();
+        crate::importer::import_files(&buffers, &dir)
+    })
+    .await
+    .map_err(|e| to_bridge_error(e))?
+    .map_err(to_bridge_error)
+}
+
 /// 配置读取结果：配置 + 一次性警告（如"配置损坏已回退默认值"）。
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
