@@ -9,8 +9,6 @@
 
 use std::path::Path;
 
-use serde::{Deserialize, Serialize};
-
 use crate::album::model::{Track, TrackListResult, TrackSource};
 
 /// CD 帧率：每秒 75 帧。

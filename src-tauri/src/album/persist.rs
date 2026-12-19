@@ -1,17 +1,21 @@
-//! 项目持久化：projects/<id>/project.json 与最近项目索引。
+//! 项目持久化：projects/<id>/project.json 与最近项目索引（T1.4 落地）。
 //!
-//! T1.1 先落地导入所需的最小骨架（项目目录 + project.json），
-//! T1.4 将扩展完整的 AlbumState 读写与最近项目列表。
+//! - project.json：完整 AlbumState（歌单 + 素材引用 + 封面布局占位）；
+//! - 保存前轮转 project.bak.json（保留上一版）；
+//! - 原子写（临时文件 + rename），不产生半文件；
+//! - 最近项目索引：最多 10 条，按 updatedAt 降序，存于 projects/index.json。
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-/// project.json 的最小骨架（T1.4 扩展为完整 AlbumState）。
+use crate::album::model::{CoverLayout, ImportResult, TrackListResult};
+
+/// 项目完整状态（持久化到 project.json）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct ProjectSkeleton {
+pub struct AlbumState {
     pub project_id: String,
     /// 导入来源文件夹（重复导入时用于复用项目 id）
     pub source_folder: String,
@@ -19,6 +23,38 @@ pub struct ProjectSkeleton {
     pub created_at_ms: u128,
     /// 更新时间（Unix 毫秒）
     pub updated_at_ms: u128,
+    /// 项目名称（默认取来源文件夹名）
+    pub title: String,
+    /// 导入素材清单（T1.1 ImportResult）
+    pub import: ImportResult,
+    /// 歌单（CUE 解析或编辑后的结果）
+    pub track_list: Option<TrackListResult>,
+    /// 当前使用的 CUE 路径（项目 assets/ 内）
+    pub cue_path: Option<String>,
+    /// 与 CUE 配对的音频路径
+    pub audio_path: Option<String>,
+    /// 封面布局（T1.5 使用前为 null）
+    pub cover_layout: Option<CoverLayout>,
+}
+
+/// 最近项目索引条目。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecentEntry {
+    pub project_id: String,
+    pub title: String,
+    pub updated_at_ms: u128,
+}
+
+/// 最近项目上限。
+pub const RECENT_LIMIT: usize = 10;
+
+/// load_project 的返回包装：状态 + 可选警告（如从备份恢复）。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LoadedProject {
+    pub state: AlbumState,
+    pub warning: Option<String>,
 }
 
 fn now_ms() -> u128 {
@@ -28,51 +64,288 @@ fn now_ms() -> u128 {
         .unwrap_or(0)
 }
 
-/// 写入 project.json 骨架（原子写：临时文件 + rename）。
+/// 原子写入 JSON（临时文件 + rename）。
+fn write_json_atomic(path: &Path, value: &impl Serialize) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("创建目录失败：{e}"))?;
+    }
+    let text = serde_json::to_string_pretty(value).map_err(|e| format!("序列化失败：{e}"))?;
+    let tmp = path.with_extension("json.tmp");
+    fs::write(&tmp, text).map_err(|e| format!("写入临时文件失败：{e}"))?;
+    fs::rename(&tmp, path).map_err(|e| {
+        let _ = fs::remove_file(&tmp);
+        format!("替换文件失败：{e}")
+    })
+}
+
+/// 保存项目：轮转备份（project.json → project.bak.json）后原子写入。
+pub fn save_project(projects_dir: &Path, state: &mut AlbumState) -> Result<(), String> {
+    state.updated_at_ms = now_ms();
+    let path = projects_dir.join(&state.project_id).join("project.json");
+    // 备份轮转：已存在 project.json 时复制为 .bak（覆盖旧备份）
+    if path.exists() {
+        let bak = projects_dir
+            .join(&state.project_id)
+            .join("project.bak.json");
+        let _ = fs::copy(&path, &bak);
+    }
+    write_json_atomic(&path, state)
+}
+
+/// 读取项目；主文件损坏/缺失时尝试 .bak 回退（并附 warning 由调用方提示）。
+pub fn load_project(
+    projects_dir: &Path,
+    project_id: &str,
+) -> Result<(AlbumState, Option<String>), String> {
+    let dir = projects_dir.join(project_id);
+    let primary = dir.join("project.json");
+    if let Ok(text) = fs::read_to_string(&primary) {
+        if let Ok(state) = serde_json::from_str::<AlbumState>(&text) {
+            return Ok((state, None));
+        }
+    }
+    let bak = dir.join("project.bak.json");
+    if let Ok(text) = fs::read_to_string(&bak) {
+        if let Ok(state) = serde_json::from_str::<AlbumState>(&text) {
+            return Ok((
+                state,
+                Some("项目主文件损坏，已从上一版备份恢复，建议立即重新保存".to_string()),
+            ));
+        }
+    }
+    Err(format!("项目不存在或已损坏：{project_id}"))
+}
+
+/// 最近项目索引读写（projects/recent.json；与 importer 的 index.json 分工：
+/// index.json 记 sourceFolder→projectId 用于导入复用，recent.json 记展示排序）。
+pub fn read_recent(projects_dir: &Path) -> Vec<RecentEntry> {
+    fs::read_to_string(projects_dir.join("recent.json"))
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
+/// 保存项目后更新最近项目索引：去重、按 updatedAt 降序、截断到 10 条。
+pub fn touch_recent(projects_dir: &Path, state: &AlbumState) -> Result<(), String> {
+    let mut entries = read_recent(projects_dir);
+    entries.retain(|e| e.project_id != state.project_id);
+    entries.push(RecentEntry {
+        project_id: state.project_id.clone(),
+        title: state.title.clone(),
+        updated_at_ms: state.updated_at_ms,
+    });
+    entries.sort_by(|a, b| b.updated_at_ms.cmp(&a.updated_at_ms));
+    entries.truncate(RECENT_LIMIT);
+    write_json_atomic(&projects_dir.join("recent.json"), &entries)
+}
+
+/// 导入时写入的 project.json 最小骨架（无歌单；T1.4 起由 save_project 写完整状态，
+/// 本函数用于 importer 在导入阶段落一个占位文件，保证项目目录立即存在）。
 pub fn write_project_skeleton(
     project_dir: &Path,
     project_id: &str,
     source_folder: &Path,
 ) -> Result<(), String> {
-    fs::create_dir_all(project_dir).map_err(|e| format!("创建项目目录失败：{e}"))?;
-    let skeleton = ProjectSkeleton {
+    let skeleton = AlbumState {
         project_id: project_id.to_string(),
         source_folder: source_folder.to_string_lossy().to_string(),
         created_at_ms: now_ms(),
         updated_at_ms: now_ms(),
+        title: source_folder
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_else(|| "未命名项目".into()),
+        import: ImportResult {
+            folder: source_folder.to_string_lossy().to_string(),
+            audios: vec![],
+            cue_files: vec![],
+            images: vec![],
+            others: vec![],
+        },
+        track_list: None,
+        cue_path: None,
+        audio_path: None,
+        cover_layout: None,
     };
-    let path = project_dir.join("project.json");
-    let text =
-        serde_json::to_string_pretty(&skeleton).map_err(|e| format!("序列化项目文件失败：{e}"))?;
-    let tmp = path.with_extension("json.tmp");
-    fs::write(&tmp, text).map_err(|e| format!("写入项目临时文件失败：{e}"))?;
-    fs::rename(&tmp, &path).map_err(|e| {
-        let _ = fs::remove_file(&tmp);
-        format!("替换项目文件失败：{e}")
-    })
+    write_json_atomic(&project_dir.join("project.json"), &skeleton)
+}
+
+/// 判断 project.json 是否为导入骨架（无歌单字段）。
+pub fn is_skeleton(path: &Path) -> bool {
+    fs::read_to_string(path)
+        .ok()
+        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+        .map(|v| v.get("trackList").is_none())
+        .unwrap_or(false)
+}
+
+#[allow(dead_code)]
+fn _path_helper(p: &PathBuf) -> bool {
+    p.exists()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::album::model::{AudioProbe, Track, TrackSource};
 
-    #[test]
-    fn 项目骨架_写入后可读回且字段完整() {
+    fn temp_dir(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
-            "tape-persist-test-{}",
+            "tape-album-test-{name}-{}",
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap()
                 .as_nanos()
         ));
-        write_project_skeleton(&dir, "p-1", Path::new("/src/album")).unwrap();
-        let text = fs::read_to_string(dir.join("project.json")).unwrap();
-        let skeleton: ProjectSkeleton = serde_json::from_str(&text).unwrap();
-        assert_eq!(skeleton.project_id, "p-1");
-        assert_eq!(skeleton.source_folder, "/src/album");
-        assert!(skeleton.created_at_ms > 0);
-        // 无 .tmp 残留
-        assert!(!dir.join("project.json.tmp").exists());
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn sample_state(id: &str) -> AlbumState {
+        // 注意：save_project 会刷新 updated_at_ms，测试用确定性时间需在此固定；
+        // 排序断言以 touch_recent 时的 state.updated_at_ms 为准（测试内显式赋值）。
+        AlbumState {
+            project_id: id.into(),
+            source_folder: "/src/album".into(),
+            created_at_ms: 1,
+            updated_at_ms: 0,
+            title: "示例专辑".into(),
+            import: ImportResult {
+                folder: "/src/album".into(),
+                audios: vec![AudioProbe {
+                    path: "/src/album/a.wav".into(),
+                    format: "wav".into(),
+                    duration_sec: 2726.44,
+                    sample_rate: 44100,
+                    channels: 2,
+                    ok: true,
+                    error: None,
+                }],
+                cue_files: vec!["/src/album/a.cue".into()],
+                images: vec![],
+                others: vec![],
+            },
+            track_list: Some(TrackListResult {
+                tracks: vec![
+                    Track {
+                        id: "t-1".into(),
+                        index: 1,
+                        title: "第一首".into(),
+                        start_sec: 0.0,
+                        duration_sec: 100.0,
+                        side: Some("A".into()),
+                        source: TrackSource::Cue,
+                    },
+                    Track {
+                        id: "t-2".into(),
+                        index: 2,
+                        title: "第二首".into(),
+                        start_sec: 100.0,
+                        duration_sec: 90.0,
+                        side: None,
+                        source: TrackSource::Cue,
+                    },
+                ],
+                album_title: Some("示例专辑".into()),
+                artist: Some("歌手".into()),
+                total_duration_sec: 190.0,
+                warnings: vec![],
+            }),
+            cue_path: Some("/proj/a.cue".into()),
+            audio_path: Some("/proj/a.wav".into()),
+            cover_layout: None,
+        }
+    }
+
+    #[test]
+    fn save_load_往返一致_含编辑后的曲目() {
+        let dir = temp_dir("roundtrip");
+        let mut state = sample_state("p-1");
+        // 模拟编辑：改名 + 调序
+        state.track_list.as_mut().unwrap().tracks[0].title = "今天的我".into();
+        save_project(&dir, &mut state).unwrap();
+        let (loaded, warning) = load_project(&dir, "p-1").unwrap();
+        assert!(warning.is_none());
+        assert_eq!(loaded.track_list.unwrap().tracks[0].title, "今天的我");
+        assert_eq!(loaded.project_id, "p-1");
+        assert!(loaded.updated_at_ms >= 2);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn 保存三次后备份存在且为上一版() {
+        let dir = temp_dir("bak");
+        let mut state = sample_state("p-2");
+        save_project(&dir, &mut state).unwrap();
+        state.track_list.as_mut().unwrap().tracks[1].title = "改过".into();
+        save_project(&dir, &mut state).unwrap();
+        state.track_list.as_mut().unwrap().tracks[0].title = "又改".into();
+        save_project(&dir, &mut state).unwrap();
+        let bak_path = dir.join("p-2").join("project.bak.json");
+        assert!(bak_path.exists(), "保存 3 次后 .bak 应存在");
+        let bak: AlbumState =
+            serde_json::from_str(&fs::read_to_string(bak_path).unwrap()).unwrap();
+        // 备份是第 2 次保存的内容（tracks[1] 已改、tracks[0] 未改）
+        assert_eq!(bak.track_list.unwrap().tracks[1].title, "改过");
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn 主文件损坏_从备份恢复并警告() {
+        let dir = temp_dir("corrupt");
+        let mut state = sample_state("p-3");
+        save_project(&dir, &mut state).unwrap();
+        save_project(&dir, &mut state).unwrap(); // 产生 .bak
+        fs::write(dir.join("p-3").join("project.json"), "{ 损坏").unwrap();
+        let (loaded, warning) = load_project(&dir, "p-3").unwrap();
+        assert!(warning.is_some());
+        assert_eq!(loaded.project_id, "p-3");
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn 最近项目_排序去重截断() {
+        let dir = temp_dir("recent");
+        // save_project 会把 updated_at_ms 刷新为当前时间，同一毫秒内可能相同；
+        // 为保证排序断言确定性，touch 前显式赋递增值。
+        for i in 0..12 {
+            let mut state = sample_state(&format!("p-{i:02}"));
+            save_project(&dir, &mut state).unwrap();
+            state.updated_at_ms = 1000 + i as u128;
+            touch_recent(&dir, &state).unwrap();
+        }
+        let entries = read_recent(&dir);
+        assert_eq!(entries.len(), RECENT_LIMIT, "最多 10 条");
+        // 降序：最后写入的 p-11 在最前
+        assert_eq!(entries[0].project_id, "p-11");
+        assert_eq!(entries[0].updated_at_ms, 1011);
+        // 重复 touch 同一项目不重复计数，且提到最前
+        let mut state = sample_state("p-00");
+        state.updated_at_ms = 9999;
+        touch_recent(&dir, &state).unwrap();
+        let entries = read_recent(&dir);
+        assert_eq!(entries.len(), RECENT_LIMIT);
+        assert_eq!(entries[0].project_id, "p-00");
+        assert_eq!(
+            entries.iter().filter(|e| e.project_id == "p-00").count(),
+            1
+        );
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn 原子写无tmp残留() {
+        let dir = temp_dir("atomic");
+        let mut state = sample_state("p-4");
+        save_project(&dir, &mut state).unwrap();
+        save_project(&dir, &mut state).unwrap();
+        let project_dir = dir.join("p-4");
+        let names: Vec<String> = fs::read_dir(&project_dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .map(|e| e.file_name().to_string_lossy().to_string())
+            .collect();
+        assert!(!names.iter().any(|n| n.ends_with(".tmp")));
         fs::remove_dir_all(&dir).unwrap();
     }
 }

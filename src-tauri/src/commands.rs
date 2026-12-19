@@ -23,6 +23,55 @@ use crate::config;
 
 /* ---------- CUE 解析（T1.2，FR2-1） ---------- */
 
+/* ---------- 项目持久化（T1.4，FR2-4） ---------- */
+
+/// 保存项目（原子写 + .bak 轮转 + 更新最近项目索引）。
+#[tauri::command]
+pub async fn save_project(
+    app: tauri::AppHandle,
+    album: crate::album::persist::AlbumState,
+) -> Result<(), BridgeError> {
+    let dir = projects_dir(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut state = album;
+        crate::album::persist::save_project(&dir, &mut state)?;
+        crate::album::persist::touch_recent(&dir, &state)
+    })
+    .await
+    .map_err(|e| to_bridge_error(e))?
+    .map_err(to_bridge_error)
+}
+
+/// 读取项目（主文件损坏时回退 .bak 并附警告）。
+#[tauri::command]
+pub async fn load_project(
+    app: tauri::AppHandle,
+    project_id: String,
+) -> Result<crate::album::persist::LoadedProject, BridgeError> {
+    let dir = projects_dir(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let (state, warning) = crate::album::persist::load_project(&dir, &project_id)?;
+        Ok::<_, String>(crate::album::persist::LoadedProject { state, warning })
+    })
+    .await
+    .map_err(|e| to_bridge_error(e))?
+    .map_err(to_bridge_error)
+}
+
+/// 最近项目列表（最多 10 条，按更新时间降序）。
+#[tauri::command]
+pub async fn list_recent_projects(
+    app: tauri::AppHandle,
+) -> Result<Vec<crate::album::persist::RecentEntry>, BridgeError> {
+    let dir = projects_dir(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        Ok::<_, String>(crate::album::persist::read_recent(&dir))
+    })
+        .await
+        .map_err(|e| to_bridge_error(e))?
+        .map_err(to_bridge_error)
+}
+
 /// 解析 CUE 文件为歌单（末曲时长按音频总时长推算）。
 /// `audioPath` 缺省时末曲时长记 0 并附警告。
 #[tauri::command]

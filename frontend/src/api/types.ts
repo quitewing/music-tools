@@ -148,6 +148,35 @@ export interface LlmTokenEvent {
 
 /* ---------- 以下为事件/样板载荷（架构文档 §5.2） ---------- */
 
+/* ---------- 项目持久化（T1.4） ---------- */
+
+/** 项目完整状态（与 Rust 侧 album::persist::AlbumState 同构） */
+export interface AlbumState {
+  projectId: string;
+  sourceFolder: string;
+  createdAtMs: number;
+  updatedAtMs: number;
+  title: string;
+  import: ImportResult;
+  trackList: TrackListResult | null;
+  cuePath: string | null;
+  audioPath: string | null;
+  coverLayout: CoverLayout | null;
+}
+
+/** 最近项目索引条目 */
+export interface RecentEntry {
+  projectId: string;
+  title: string;
+  updatedAtMs: number;
+}
+
+/** load_project 返回 */
+export interface LoadedProject {
+  state: AlbumState;
+  warning?: string;
+}
+
 /** 结构化错误（跨 IPC 边界统一格式，message 为中文） */
 export interface BridgeError {
   code: string;

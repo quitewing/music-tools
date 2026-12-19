@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 import type {
+  AlbumState,
   AppConfig,
   BridgeError,
   DemoJobRequest,
@@ -10,6 +11,8 @@ import type {
   JobDonePayload,
   JobErrorPayload,
   JobProgressPayload,
+  LoadedProject,
+  RecentEntry,
   TrackListResult,
 } from "./types";
 
@@ -187,4 +190,21 @@ export function importFiles(paths: string[]): Promise<ImportResult> {
 /** 解析 CUE 文件为歌单（audioPath 缺省时末曲时长记 0 并附警告） */
 export function parseCue(cuePath: string, audioPath?: string): Promise<TrackListResult> {
   return invokeCmd<TrackListResult>("parse_cue", { cuePath, audioPath: audioPath ?? null });
+}
+
+/* ---------- 项目持久化（T1.4，FR2-4） ---------- */
+
+/** 保存项目（原子写 + 备份轮转 + 最近项目索引更新） */
+export function saveProject(album: AlbumState): Promise<void> {
+  return invokeCmd<void>("save_project", { album });
+}
+
+/** 读取项目（主文件损坏时回退备份并附警告） */
+export function loadProject(projectId: string): Promise<LoadedProject> {
+  return invokeCmd<LoadedProject>("load_project", { projectId });
+}
+
+/** 最近项目列表（最多 10 条，按更新时间降序） */
+export function listRecentProjects(): Promise<RecentEntry[]> {
+  return invokeCmd<RecentEntry[]>("list_recent_projects");
 }
