@@ -49,18 +49,31 @@ pub fn layout_from_track_list(
         .map(clean_noise)
         .unwrap_or_default();
 
-    // 正面：顶部标题区（专辑名两行内 + 歌手）→ 封面图占其余区域
-    let title_block_h = 24.0; // 标题区高度（mm）
+    // 正面：顶部标题区（专辑名按视觉行数自适应高度 + 歌手行）→ 封面图占其余区域。
+    // 标题字号随长度收缩（长专辑名不挤爆标题区），歌手行/图片起点随标题实际高度下推。
+    let title_max_w = front_w - 10.0;
+    // 字号自适应：优先 7.5mm，放不下两行内则收缩，保证标题区可控
+    let title_font = if visual_lines(&title, title_max_w, 7.5) <= 2.0 {
+        7.5
+    } else if visual_lines(&title, title_max_w, 6.0) <= 2.0 {
+        6.0
+    } else {
+        5.0
+    };
+    let title_lines = visual_lines(&title, title_max_w, title_font).max(1.0);
+    let title_line_h = title_font * 1.35;
+    let title_block_h = (10.0 + title_lines * title_line_h + 7.0)
+        .min(front_h * 0.45); // 标题区最高占正面 45%，避免长名吃掉图片
     let mut front_elements = vec![
         CoverElement::Text {
             text: title.clone(),
             x: front_w / 2.0,
-            y: 12.0,
+            y: 10.0 + title_font,
             font_family: "Noto Sans SC".into(),
-            font_size_mm: 7.5,
+            font_size_mm: title_font,
             color: "#111111".into(),
             align: "center".into(),
-            max_width_mm: front_w - 10.0,
+            max_width_mm: title_max_w,
             auto_wrap: true,
             rotate: None,
         },
@@ -132,15 +145,14 @@ pub fn layout_from_track_list(
             rotate: None,
         },
         CoverElement::Text {
-            text: "STEREO
-© 本磁带专辑助手制作".into(),
+            text: "STEREO\n© 磁带专辑助手".into(),
             x: inner_w / 2.0,
             y: copyright_y,
             font_family: "Noto Sans SC".into(),
             font_size_mm: 2.2,
             color: "#666666".into(),
             align: "center".into(),
-            max_width_mm: inner_w - 4.0,
+            max_width_mm: inner_w - 2.0,
             auto_wrap: true,
             rotate: None,
         },
@@ -472,5 +484,50 @@ mod tests {
         single.tracks.truncate(1);
         let (_, updated) = layout_from_track_list(&single, None);
         assert_eq!(updated.tracks[0].side.as_deref(), Some("A"));
+    }
+
+    /// 回归：长专辑名（如「其实你不懂我的心」）标题区不得溢出/压住歌手行。
+    #[test]
+    fn 长专辑名_标题区自适应不溢出() {
+        let mut track_list = sample_10();
+        track_list.album_title = Some("其实你不懂我的心".into());
+        track_list.artist = Some("童安格".into());
+        let (layout, _) = layout_from_track_list(&track_list, Some(Path::new("assets/cover.jpg")));
+        let front_h = layout.faces.front.h_mm;
+        // 「其实你不懂我的心」9 字在 55mm 宽、7.5mm 字号下恰好两行内 → 保持 7.5
+        match &layout.faces.front.elements[0] {
+            CoverElement::Text {
+                font_size_mm,
+                max_width_mm,
+                ..
+            } => {
+                assert!(
+                    (*font_size_mm - 7.5).abs() < f64::EPSILON,
+                    "两行内可容纳时保持大字号"
+                );
+                let lines = visual_lines("其实你不懂我的心", *max_width_mm, *font_size_mm);
+                assert!(lines <= 2.0, "标题不应超过两行：{lines}");
+            }
+            _ => panic!("第一个元素应为标题文本"),
+        }
+        // 歌手行 y 坐标 > 标题首行基线（不重叠）
+        let singer_y = match &layout.faces.front.elements[1] {
+            CoverElement::Text { y, .. } => *y,
+            _ => panic!("第二个元素应为歌手行"),
+        };
+        let title_y = match &layout.faces.front.elements[0] {
+            CoverElement::Text { y, .. } => *y,
+            _ => panic!(),
+        };
+        assert!(singer_y > title_y + 6.0, "歌手行应在标题下方");
+        // 图片起点在标题区之下、且图片高度为正
+        match &layout.faces.front.elements[2] {
+            CoverElement::Image { y, h, .. } => {
+                assert!(*y > 10.0);
+                assert!(*h > 0.0, "图片高度应为正：{h}");
+                assert!(*y + *h <= front_h, "图片不应超出版面");
+            }
+            _ => panic!("第三个元素应为封面图"),
+        }
     }
 }
