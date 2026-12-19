@@ -178,6 +178,16 @@ export default function 歌单核对() {
     [项目, 更新歌单],
   );
 
+  /** 修改专辑名/歌手（写入歌单字段并持久化；空串视为清除） */
+  const 改专辑信息 = useCallback(
+    (键: "albumTitle" | "artist", 值: string) => {
+      if (!歌单) return;
+      const 净 = 值.trim();
+      更新歌单({ ...歌单, [键]: 净 === "" ? undefined : 净 });
+    },
+    [歌单, 更新歌单],
+  );
+
   const 改曲名 = useCallback(
     (id: string, 标题: string) => {
       if (!歌单) return;
@@ -462,19 +472,24 @@ export default function 歌单核对() {
           <div className="card" style={{ marginBottom: 16 }}>
             <div className="grid c3">
               <div className="field" style={{ marginBottom: 0 }}>
-                <label>专辑名</label>
-                <div>
-                  {显示专辑名 ?? "（未标注）"}
-                  {显示年份 && (
-                    <span className="muted" style={{ marginLeft: 6, fontSize: 12 }}>
-                      （{显示年份}）
-                    </span>
-                  )}
-                </div>
+                <label>专辑名{显示年份 ? `（${显示年份}）` : ""}</label>
+                <input
+                  className="input sm"
+                  style={{ width: "100%" }}
+                  value={显示专辑名 ?? ""}
+                  placeholder="（未标注，可输入）"
+                  onChange={(event) => 改专辑信息("albumTitle", event.target.value)}
+                />
               </div>
               <div className="field" style={{ marginBottom: 0 }}>
                 <label>歌手</label>
-                <div>{显示歌手 ?? "（未标注）"}</div>
+                <input
+                  className="input sm"
+                  style={{ width: "100%" }}
+                  value={显示歌手 ?? ""}
+                  placeholder="（未标注，可输入）"
+                  onChange={(event) => 改专辑信息("artist", event.target.value)}
+                />
               </div>
               <div className="field" style={{ marginBottom: 0 }}>
                 <label>曲目数 / 总时长</label>
