@@ -607,6 +607,162 @@ pub async fn export_cover(
     }
 }
 
+/* ---------- LLM（T2.3，FR5 + 架构 §3.4） ---------- */
+
+/// 读取当前 LLM 配置与密钥；未启用/未配置时返回 None（调用方报 LlmUnavailable）。
+fn llm_配置与密钥(
+    state: &tauri::State<'_, ConfigState>,
+) -> Result<(crate::album::model::LlmConfig, String), BridgeError> {
+    let 配置 = {
+        let inner = state.inner.lock().expect("配置锁中毒");
+        inner.config.clone()
+    };
+    if !配置.llm.enabled {
+        return Err(BridgeError::new(
+            crate::album::model::LLM_UNAVAILABLE_CODE,
+            "大模型功能未启用，请在「设置」中开启并配置服务地址与模型",
+        ));
+    }
+    if 配置.llm.base_url.trim().is_empty() || 配置.llm.model.trim().is_empty() {
+        return Err(BridgeError::new(
+            crate::album::model::LLM_UNAVAILABLE_CODE,
+            "大模型服务地址或模型名称未填写，请在「设置」中完成配置",
+        ));
+    }
+    let 密钥 = config::secrets::load_api_key().map_err(to_bridge_error)?;
+    Ok((配置.llm, 密钥))
+}
+
+/// 连通性测试：发一条最小请求验证配置可用（T0.3 占位 → T2.3 真实实现）。
+#[tauri::command]
+pub async fn test_llm_connection(
+    state: tauri::State<'_, ConfigState>,
+) -> Result<crate::album::model::LlmConnectionTest, BridgeError> {
+    let (llm, 密钥) = llm_配置与密钥(&state)?;
+    let 开始 = std::time::Instant::now();
+    match crate::llm::client::test_connection(&llm.base_url, &密钥, &llm.model).await {
+        Ok((延迟, 模型输出)) => {
+            let _ = 开始;
+            Ok(crate::album::model::LlmConnectionTest {
+                ok: true,
+                latency_ms: 延迟,
+                model_info: if 模型输出.is_empty() {
+                    None
+                } else {
+                    Some(模型输出)
+                },
+                error: None,
+            })
+        }
+        Err(错误) => Ok(crate::album::model::LlmConnectionTest {
+            ok: false,
+            latency_ms: 开始.elapsed().as_millis() as u64,
+            model_info: None,
+            error: Some(错误.message),
+        }),
+    }
+}
+
+/// LLM 建议请求（流式）：`scene` ∈ {track-infer, track-clean, cover-advise, sides-split}，
+/// `payload` 为场景数据（JSON）。增量经 `llm://token` 转发，结束 `llm://done`，
+/// 失败 `llm://error`；返回最终完整输出（JSON 字符串或文本）。
+#[tauri::command]
+pub async fn llm_suggest(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, ConfigState>,
+    scene: String,
+    payload: serde_json::Value,
+) -> Result<String, BridgeError> {
+    let (llm, 密钥) = llm_配置与密钥(&state)?;
+    let request_id = format!("llm-{}", uuid_like());
+
+    // 场景 → 消息模板（T2.3 仅 track-infer/track-clean 有真实数据契约，
+    // cover-advise/sides-split 留待 T2.5；此处统一走 prompts 渲染）。
+    let 消息 = match scene.as_str() {
+        "track-infer" => {
+            let 歌手 = payload.get("artist").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let 专辑 = payload.get("album").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let 年份 = payload.get("year").and_then(|v| v.as_str()).map(|s| s.to_string());
+            let 曲目数 = payload.get("trackCountHint").and_then(|v| v.as_u64()).map(|n| n as u32);
+            crate::llm::prompts::track_infer(&歌手, &专辑, 年份.as_deref(), 曲目数)
+        }
+        "track-clean" => {
+            let 标题: Vec<String> = payload
+                .get("titles")
+                .and_then(|v| v.as_array())
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                        .collect()
+                })
+                .unwrap_or_default();
+            if 标题.is_empty() {
+                return Err(BridgeError::new(
+                    JobErrorCode::Llm.to_string(),
+                    "缺少待清理的曲名列表",
+                ));
+            }
+            crate::llm::prompts::track_clean(&标题)
+        }
+        其他 => {
+            return Err(BridgeError::new(
+                JobErrorCode::Llm.to_string(),
+                format!("未知的 LLM 场景：{其他}"),
+            ))
+        }
+    };
+
+    let 请求 = crate::llm::client::ChatRequest {
+        model: llm.model.clone(),
+        messages: 消息,
+        temperature: llm.temperature,
+    };
+
+    // 流式转发：增量 → llm://token；完成 → llm://done；失败 → llm://error。
+    let app_token = app.clone();
+    let request_token = request_id.clone();
+    let mut 完整 = String::new();
+    let 结果 = crate::llm::client::chat_stream(
+        &llm.base_url,
+        &密钥,
+        &请求,
+        |增量| {
+            完整.push_str(增量);
+            let _ = app_token.emit(
+                "llm://token",
+                crate::album::model::LlmTokenEvent {
+                    request_id: request_token.clone(),
+                    delta: 增量.to_string(),
+                },
+            );
+        },
+    )
+    .await;
+
+    match 结果 {
+        Ok(输出) => {
+            let _ = app.emit(
+                "llm://done",
+                crate::album::model::LlmDoneEvent {
+                    request_id: request_id.clone(),
+                    content: 输出.clone(),
+                },
+            );
+            Ok(输出)
+        }
+        Err(错误) => {
+            let _ = app.emit(
+                "llm://error",
+                crate::album::model::LlmErrorEvent {
+                    request_id: request_id.clone(),
+                    error: 错误.clone(),
+                },
+            );
+            Err(错误)
+        }
+    }
+}
+
 /* ---------- 静音分轨（T2.1，FR2-2） ---------- */
 
 /// 静音检测分轨分析（job://progress kind="silence" 上报进度，支持取消）。

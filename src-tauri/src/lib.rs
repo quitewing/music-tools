@@ -48,6 +48,8 @@ pub fn run() {
             commands::import_files,
             commands::parse_cue,
             commands::analyze_silence,
+            commands::test_llm_connection,
+            commands::llm_suggest,
             commands::save_project,
             commands::load_project,
             commands::list_recent_projects,

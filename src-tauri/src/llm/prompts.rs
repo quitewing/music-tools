@@ -1,1 +1,112 @@
-//! 提示词模板：track-infer / track-clean / cover-advise / sides-split（T2.3–T2.5 实现）。
+//! 提示词模板（T2.3 基础 + T2.4/T2.5 场景）：系统模板 + 用户数据，要求 JSON 输出。
+//!
+//! 四场景（架构 §3.4）：
+//! - `track-infer`：无 CUE 时按专辑信息推断曲目名列表；
+//! - `track-clean`：清理曲名杂质（来源网站后缀/多余括号）；
+//! - `cover-advise`：封面布局建议（T2.5）；
+//! - `sides-split`：A/B 面拆分建议（T2.5）。
+
+use serde_json::json;
+
+use crate::llm::client::ChatMessage;
+
+/// 渲染 track-infer 场景消息（系统模板 + 用户数据 JSON）。
+/// 输入：歌手/专辑名/年份/曲目数线索；输出要求：JSON 字符串数组。
+pub fn track_infer(歌手: &str, 专辑名: &str, 年份: Option<&str>, 曲目数线索: Option<u32>) -> Vec<ChatMessage> {
+    let 系统 = r#"你是一个音乐专辑资料助手。根据用户提供的专辑信息，推断这张专辑的曲目名称列表。
+要求：
+1. 只输出 JSON，不要任何解释文字或 markdown 代码围栏；
+2. 输出格式为字符串数组，例如 ["曲目一", "曲目二"]；
+3. 数组长度尽量与用户给出的曲目数线索一致；
+4. 若无法确定某首曲名，用空字符串占位，不要编造与专辑明显无关的名字。"#;
+    let 数据 = json!({
+        "artist": 歌手,
+        "album": 专辑名,
+        "year": 年份,
+        "trackCountHint": 曲目数线索,
+    });
+    vec![
+        ChatMessage::system(系统),
+        ChatMessage::user(format!("请推断曲目列表：{数据}")),
+    ]
+}
+
+/// 渲染 track-clean 场景消息（系统模板 + 原始曲名列表）。
+/// 输出要求：JSON 对象 {"titles": ["清理后曲名", ...]}，与输入一一对应。
+pub fn track_clean(原始曲名: &[String]) -> Vec<ChatMessage> {
+    let 系统 = r#"你是一个曲名清理助手。用户会给出一批歌曲名称，其中可能混有来源网站后缀（如 [xxx.com]、【xxx】）、论坛括注、乱码等杂质。
+要求：
+1. 只输出 JSON，不要任何解释文字或 markdown 代码围栏；
+2. 输出格式为 {"titles": ["清理后曲名1", "清理后曲名2", ...]}，数组长度与输入严格一致、顺序不变；
+3. 只去除明显属于来源/噪声的部分，保留正常括注（如"（我还活着）"这类专辑信息）；
+4. 若某条本身已干净，原样返回。"#;
+    let 数据 = json!({ "titles": 原始曲名 });
+    vec![
+        ChatMessage::system(系统),
+        ChatMessage::user(format!("请清理以下曲名：{数据}")),
+    ]
+}
+
+/// 渲染 cover-advise 场景消息（T2.5 使用）。
+pub fn cover_advise(专辑信息: &serde_json::Value, 封面宽高: (u32, u32), 规格: &str) -> Vec<ChatMessage> {
+    let 系统 = r#"你是一个磁带封面排版顾问。根据专辑信息与封面图规格，给出 J 卡封面布局建议。
+只输出 JSON：{"front": {...}, "spine": "...", "back": {...}}，不要解释文字。"#;
+    let 数据 = json!({
+        "album": 专辑信息,
+        "coverSize": [封面宽高.0, 封面宽高.1],
+        "template": 规格,
+    });
+    vec![
+        ChatMessage::system(系统),
+        ChatMessage::user(format!("请给出布局建议：{数据}")),
+    ]
+}
+
+/// 渲染 sides-split 场景消息（T2.5 使用）。
+pub fn sides_split(曲目: &[serde_json::Value]) -> Vec<ChatMessage> {
+    let 系统 = r#"你是一个磁带 A/B 面拆分顾问。按每面约 22 分钟的默认参考，把曲目分配到 A/B 两面。
+只输出 JSON：{"sides": {"1": "A", "2": "B", ...}}（键为曲目序号字符串），不要解释文字。"#;
+    let 数据 = json!({ "tracks": 曲目 });
+    vec![
+        ChatMessage::system(系统),
+        ChatMessage::user(format!("请拆分 A/B 面：{数据}")),
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn track_infer_模板_含占位替换与json约束() {
+        let 消息 = track_infer("童安格", "梦开始的地方", Some("1989"), Some(10));
+        assert_eq!(消息.len(), 2);
+        assert_eq!(消息[0].role, "system");
+        assert!(消息[0].content.contains("只输出 JSON"));
+        assert!(消息[1].content.contains("童安格"));
+        assert!(消息[1].content.contains("梦开始的地方"));
+        assert!(消息[1].content.contains("1989"));
+        assert!(消息[1].content.contains("10"));
+    }
+
+    #[test]
+    fn track_clean_模板_含曲名与json格式约束() {
+        let 原始 = vec!["梦开始的地方 [80wusun.com]".to_string(), "耶利亚女郎".to_string()];
+        let 消息 = track_clean(&原始);
+        assert!(消息[0].content.contains("只输出 JSON"));
+        assert!(消息[0].content.contains("\"titles\""));
+        assert!(消息[1].content.contains("80wusun.com"));
+        assert!(消息[1].content.contains("耶利亚女郎"));
+    }
+
+    #[test]
+    fn cover_advise_与_sides_split_模板可渲染() {
+        let 信息 = json!({"title": "梦开始的地方"});
+        let 消息 = cover_advise(&信息, (868, 853), "jcard");
+        assert!(消息[1].content.contains("868"));
+        let 曲目 = vec![json!({"index": 1, "duration": 281.0})];
+        let 消息2 = sides_split(&曲目);
+        assert!(消息2[0].content.contains("22 分钟"));
+        assert!(消息2[1].content.contains("281"));
+    }
+}

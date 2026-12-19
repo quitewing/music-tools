@@ -152,6 +152,16 @@ export interface SilenceProgress {
   foundSplits: number;
 }
 
+/** LLM 连通性测试结果（test_llm_connection 返回值） */
+export interface LlmConnectionTest {
+  ok: boolean;
+  latencyMs: number;
+  /** 模型自报名（成功时） */
+  modelInfo?: string;
+  /** 失败原因（中文） */
+  error?: string;
+}
+
 /** 大模型流式 token 事件载荷 */
 export interface LlmTokenEvent {
   requestId: string;

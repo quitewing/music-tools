@@ -6,8 +6,9 @@ import {
   setApiKey,
   setConfig,
   toBridgeError,
+  testLlmConnection,
 } from "../api/bridge";
-import type { AppConfig, BridgeError } from "../api/types";
+import type { AppConfig, BridgeError, LlmConnectionTest } from "../api/types";
 
 const 默认配置 = (): AppConfig => ({
   llm: { enabled: false, baseUrl: "", model: "", temperature: 0.3 },
@@ -23,6 +24,8 @@ export default function 设置() {
   const [提示, 提示set] = useState<string | null>(null);
   const [错误, 错误set] = useState<BridgeError | null>(null);
   const [忙碌, 忙碌set] = useState(false);
+  const [测试结果, 测试结果set] = useState<LlmConnectionTest | null>(null);
+  const [测试中, 测试中set] = useState(false);
 
   const 加载 = useCallback(async () => {
     try {
@@ -83,6 +86,23 @@ export default function 设置() {
       忙碌set(false);
     }
   }, []);
+
+  /** 测试连接：先保存当前配置（后端按已保存配置发请求），再发最小请求 */
+  const 测试连接 = useCallback(async () => {
+    测试中set(true);
+    错误set(null);
+    测试结果set(null);
+    try {
+      const saved = await setConfig(配置);
+      配置set(saved);
+      const 结果 = await testLlmConnection();
+      测试结果set(结果);
+    } catch (error) {
+      错误set(toBridgeError(error));
+    } finally {
+      测试中set(false);
+    }
+  }, [配置]);
 
   return (
     <div className="page">
@@ -194,7 +214,30 @@ export default function 设置() {
               })
             }
           />
-          <div className="hint">「测试连接」按钮将在 T2.3 接入 LLM 后启用。</div>
+          <div className="row" style={{ marginTop: 10, gap: 10 }}>
+            <button
+              className="btn"
+              disabled={测试中 || 忙碌 || !配置.llm.enabled}
+              onClick={() => void 测试连接()}
+            >
+              {测试中 ? "测试中…" : "测试连接"}
+            </button>
+            {!配置.llm.enabled && (
+              <span className="muted" style={{ fontSize: 12 }}>
+                请先勾选「启用大模型辅助」
+              </span>
+            )}
+          </div>
+          {测试结果 && (
+            <div
+              className={`banner ${测试结果.ok ? "info" : "error"}`}
+              style={{ marginTop: 10 }}
+            >
+              {测试结果.ok
+                ? `连接成功：延迟 ${测试结果.latencyMs}ms${测试结果.modelInfo ? `，模型回复「${测试结果.modelInfo}」` : ""}`
+                : `连接失败：${测试结果.error ?? "未知错误"}（延迟 ${测试结果.latencyMs}ms）`}
+            </div>
+          )}
         </div>
       </div>
 

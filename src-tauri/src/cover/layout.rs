@@ -203,7 +203,7 @@ fn split_sides(track_list: &TrackListResult) -> (Vec<String>, Vec<String>) {
 }
 
 /// 单面曲目文本："SIDE A" 标题 + "1. 曲名" 每首一行（编号在面内从 1 起，曲名做杂质清理）。
-fn side_text(side: &[String], track_list: &TrackListResult, label: &str, _cleaned: &TrackListResult) -> String {
+fn side_text(side: &[String], _track_list: &TrackListResult, label: &str, _cleaned: &TrackListResult) -> String {
     let header = format!("SIDE {label}\n");
     let body = side
         .iter()
@@ -575,9 +575,7 @@ mod tests {
         assert_eq!(updated.tracks[0].title, "梦开始的地方");
         assert_eq!(updated.album_title.as_deref(), Some("梦开始的地方"));
         // 内折页文本不应再含杂质
-        let inner_text = match &layout_side_text_check(&updated) {
-            t => t.clone(),
-        };
+        let inner_text = layout_side_text_check(&updated);
         assert!(!inner_text.contains("wusun"));
     }
 

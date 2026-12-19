@@ -18,6 +18,7 @@ import type {
   RecentEntry,
   SilenceParams,
   TrackListResult,
+  LlmConnectionTest,
 } from "./types";
 
 /* ---------- 错误码（与 Rust 侧 JobErrorCode 对应） ---------- */
@@ -211,6 +212,24 @@ export function analyzeSilence(
     audioPath,
     params: params ?? null,
   });
+}
+
+/* ---------- LLM（T2.3，FR5） ---------- */
+
+/** 连通性测试（后端按已保存配置发最小请求）。 */
+export function testLlmConnection(): Promise<LlmConnectionTest> {
+  return invokeCmd<LlmConnectionTest>("test_llm_connection");
+}
+
+/**
+ * LLM 建议请求（流式）：增量经 llm://token 事件转发（用 subscribeLlm 订阅），
+ * 返回最终完整输出。scene ∈ {track-infer, track-clean}（T2.3）。
+ */
+export function llmSuggest(
+  scene: string,
+  payload: Record<string, unknown>,
+): Promise<string> {
+  return invokeCmd<string>("llm_suggest", { scene, payload });
 }
 
 /* ---------- 项目持久化（T1.4，FR2-4） ---------- */

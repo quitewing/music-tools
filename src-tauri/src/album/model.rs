@@ -273,14 +273,6 @@ pub struct SilenceProgress {
     pub found_splits: u32,
 }
 
-/// 大模型流式 token 事件载荷。
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct LlmTokenEvent {
-    pub request_id: String,
-    pub delta: String,
-}
-
 /// 长任务进度事件载荷（job://progress，架构文档 §5.2）。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -320,6 +312,9 @@ pub enum JobErrorCode {
     Unknown,
 }
 
+/// LLM 不可用（未启用/未配置/服务不可达）的统一错误码（FR5 降级）。
+pub const LLM_UNAVAILABLE_CODE: &str = "llm_unavailable";
+
 impl std::fmt::Display for JobErrorCode {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let s = match self {
@@ -333,6 +328,43 @@ impl std::fmt::Display for JobErrorCode {
         };
         f.write_str(s)
     }
+}
+
+/// LLM 流式 token 事件载荷（llm://token）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LlmTokenEvent {
+    pub request_id: String,
+    pub delta: String,
+}
+
+/// LLM 请求完成事件载荷（llm://done）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LlmDoneEvent {
+    pub request_id: String,
+    /// 模型完整输出（最终 JSON 字符串或文本）。
+    pub content: String,
+}
+
+/// LLM 请求失败事件载荷（llm://error）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LlmErrorEvent {
+    pub request_id: String,
+    pub error: BridgeError,
+}
+
+/// 连通性测试结果（test_llm_connection 返回值）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LlmConnectionTest {
+    pub ok: bool,
+    pub latency_ms: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model_info: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
 }
 
 /// 结构化错误（跨 IPC 边界统一格式，message 必须为中文）。
