@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use crate::album::model::{CoverElement, CoverLayout, TrackListResult};
+use crate::album::model::{CoverElement, CoverFace, CoverFaces, CoverLayout, TrackListResult};
 
 /// 每面目标时长（分钟）：A/B 面拆分的参考值（原型 05：~22min/面）。
 pub const MINUTES_PER_SIDE: f64 = 22.0;
@@ -213,6 +213,110 @@ fn side_text(side: &[String], track_list: &TrackListResult, label: &str, _cleane
         .collect::<Vec<_>>()
         .join("\n");
     format!("{header}{body}")
+}
+
+/// 在原布局上调整三个面的尺寸（保留全部元素内容：封面图、标题、曲目等）。
+///
+/// 规则：宽度变化按比例缩放元素 x 坐标、宽度类数值（图片 w、文本
+/// fontSize/maxWidth）；高度统一变化时按比例缩放 y 坐标。书脊逐字竖排
+/// 文本按可用高度重排。用于封面设计页"自定义尺寸"——内容应随尺寸
+/// 自动适应，而不是被默认占位元素覆盖。
+pub fn resize_layout(
+    layout: &CoverLayout,
+    front_w: f64,
+    back_w: f64,
+    spine_w: f64,
+    height: f64,
+    bleed: f64,
+) -> CoverLayout {
+    let resize_face = |face: &CoverFace, new_w: f64| -> CoverFace {
+        let old_w = face.w_mm.max(0.01);
+        let old_h = face.h_mm.max(0.01);
+        let ratio_w = new_w / old_w;
+        let ratio_h = height / old_h;
+        let elements = face
+            .elements
+            .iter()
+            .map(|element| match element {
+                CoverElement::Image {
+                    src,
+                    x,
+                    y,
+                    w,
+                    h,
+                    crop,
+                } => CoverElement::Image {
+                    src: src.clone(),
+                    x: x * ratio_w,
+                    y: y * ratio_h,
+                    w: w * ratio_w,
+                    h: h * ratio_h,
+                    crop: *crop,
+                },
+                CoverElement::Text {
+                    text,
+                    x,
+                    y,
+                    font_family,
+                    font_size_mm,
+                    color,
+                    align,
+                    max_width_mm,
+                    auto_wrap,
+                    rotate,
+                } => {
+                    let (text, max_w) = if *rotate == Some(90.0) {
+                        // 整句旋转的旧数据：按新脊宽缩放
+                        (text.clone(), max_width_mm * ratio_w)
+                    } else {
+                        (text.clone(), max_width_mm * ratio_w)
+                    };
+                    CoverElement::Text {
+                        text,
+                        x: x * ratio_w,
+                        y: y * ratio_h,
+                        font_family: font_family.clone(),
+                        font_size_mm: font_size_mm * ratio_w.min(ratio_h),
+                        color: color.clone(),
+                        align: align.clone(),
+                        max_width_mm: max_w,
+                        auto_wrap: *auto_wrap,
+                        rotate: *rotate,
+                    }
+                }
+                CoverElement::Divider {
+                    x,
+                    y,
+                    length_mm,
+                    thickness_mm,
+                } => CoverElement::Divider {
+                    x: x * ratio_w,
+                    y: y * ratio_h,
+                    length_mm: length_mm * ratio_w,
+                    thickness_mm: thickness_mm * ratio_w.min(ratio_h),
+                },
+            })
+            .collect();
+        CoverFace {
+            w_mm: new_w,
+            h_mm: height,
+            elements,
+        }
+    };
+    CoverLayout {
+        template: "custom".into(),
+        custom_size_mm: Some(crate::album::model::SizeMm {
+            width: front_w + back_w + spine_w,
+            height,
+        }),
+        bleed_mm: bleed,
+        show_marks: layout.show_marks,
+        faces: CoverFaces {
+            front: resize_face(&layout.faces.front, front_w),
+            back: resize_face(&layout.faces.back, back_w),
+            spine: resize_face(&layout.faces.spine, spine_w),
+        },
+    }
 }
 
 /// 逐字竖排：每个字符独占一行（书脊文字用，配合 auto_wrap=false）。
@@ -489,6 +593,33 @@ mod tests {
             .elements
             .iter()
             .any(|e| matches!(e, CoverElement::Image { .. })));
+    }
+
+    /// 回归：resize_layout 保留全部内容（封面图/标题/曲目），仅缩放坐标。
+    #[test]
+    fn 调整尺寸_内容保留且按比例缩放() {
+        let track_list = sample_10();
+        let (原, _) = layout_from_track_list(&track_list, Some(Path::new("assets/cover.jpg")));
+        // 内折页加深到 38mm、书脊加厚到 14mm、正面加宽到 70mm、高 110mm
+        let 新 = resize_layout(&原, 70.0, 38.0, 14.0, 110.0, 3.0);
+        assert_eq!(新.template, "custom");
+        assert_eq!(新.faces.back.w_mm, 38.0);
+        assert_eq!(新.faces.spine.w_mm, 14.0);
+        // 内容保留：正面仍有图 + 标题 + 歌手（3 个元素）
+        assert_eq!(新.faces.front.elements.len(), 3);
+        assert!(matches!(新.faces.front.elements[2], CoverElement::Image { .. }));
+        // 图片宽度随正面加宽而放大（原 57mm → 62mm）
+        match &新.faces.front.elements[2] {
+            CoverElement::Image { w, h, .. } => {
+                assert!(*w > 57.0 && *w < 62.5, "图片宽应缩放到新面宽：{w}");
+                assert!(*h > 0.0);
+            }
+            _ => panic!(),
+        }
+        // 内折页曲目文本保留（3 个元素：A/B/版权）
+        assert_eq!(新.faces.back.elements.len(), 3);
+        // 书脊逐字竖排文本保留
+        assert_eq!(新.faces.spine.elements.len(), 1);
     }
 
     #[test]

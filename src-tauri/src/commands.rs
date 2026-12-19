@@ -36,13 +36,17 @@ pub fn default_cover_layout() -> crate::album::model::CoverLayout {
 /// 按自定义尺寸生成布局（用户确认：默认规格可改自定义）。
 #[tauri::command]
 pub fn custom_cover_layout(
+    layout: crate::album::model::CoverLayout,
     front_width_mm: f64,
     back_width_mm: f64,
     spine_width_mm: f64,
     height_mm: f64,
     bleed_mm: Option<f64>,
 ) -> crate::album::model::CoverLayout {
-    crate::cover::templates::custom_layout_faces(
+    // 在当前布局上调整尺寸（保留封面图/标题/曲目等全部内容，按比例缩放），
+    // 而不是用默认占位元素重建——内容应随尺寸自动适应。
+    crate::cover::layout::resize_layout(
+        &layout,
         front_width_mm,
         back_width_mm,
         spine_width_mm,

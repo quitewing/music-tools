@@ -219,8 +219,9 @@ export function defaultCoverLayout(): Promise<CoverLayout> {
   return invokeCmd<CoverLayout>("default_cover_layout");
 }
 
-/** 自定义尺寸布局：正面/内折页/书脊三个面分别指定宽度，高度统一 */
+/** 自定义尺寸：在当前布局上调整三面尺寸（保留封面图/标题/曲目等内容，按比例缩放） */
 export function customCoverLayout(
+  layout: CoverLayout,
   frontWidthMm: number,
   backWidthMm: number,
   spineWidthMm: number,
@@ -228,6 +229,7 @@ export function customCoverLayout(
   bleedMm?: number,
 ): Promise<CoverLayout> {
   return invokeCmd<CoverLayout>("custom_cover_layout", {
+    layout,
     frontWidthMm,
     backWidthMm,
     spineWidthMm,

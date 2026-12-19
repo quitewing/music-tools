@@ -163,13 +163,15 @@ export default function 封面设计() {
       错误set({ code: "io", message: "请输入有效的尺寸（毫米，需大于 0）" });
       return;
     }
+    if (!布局) return;
     try {
-      布局set(await customCoverLayout(正面宽, 内折页宽, 书脊宽, 高, 出血));
+      // 在当前布局上调整尺寸：封面图/标题/曲目等内容全部保留并自适应
+      布局set(await customCoverLayout(布局, 正面宽, 内折页宽, 书脊宽, 高, 出血));
       自定义面板set(false);
     } catch (error) {
       错误set(toBridgeError(error));
     }
-  }, [自定义值]);
+  }, [自定义值, 布局]);
 
   /** 预设：常用变体一键填入 */
   const 填入预设 = useCallback((预设: { 正面宽: number; 内折页宽: number; 书脊宽: number; 高: number; 出血: number }) => {
@@ -177,16 +179,20 @@ export default function 封面设计() {
     void 应用自定义With(预设);
   }, []);
 
-  const 应用自定义With = useCallback(async (值: typeof 自定义值) => {
-    try {
-      布局set(
-        await customCoverLayout(值.正面宽, 值.内折页宽, 值.书脊宽, 值.高, 值.出血),
-      );
-      自定义面板set(false);
-    } catch (error) {
-      错误set(toBridgeError(error));
-    }
-  }, []);
+  const 应用自定义With = useCallback(
+    async (值: typeof 自定义值) => {
+      if (!布局) return;
+      try {
+        布局set(
+          await customCoverLayout(布局, 值.正面宽, 值.内折页宽, 值.书脊宽, 值.高, 值.出血),
+        );
+        自定义面板set(false);
+      } catch (error) {
+        错误set(toBridgeError(error));
+      }
+    },
+    [布局],
+  );
 
   /** 保存布局到项目（不跳转） */
   const 保存布局 = useCallback(async () => {
