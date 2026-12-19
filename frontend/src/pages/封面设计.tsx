@@ -93,8 +93,13 @@ export default function 封面设计() {
 
   useEffect(() => {
     if (!布局 && 项目) {
-      if (项目.coverLayout) {
-        // 已有保存的布局（含自定义尺寸）→ 直接恢复，不重新生成
+      if (项目.coverLayout && 项目.trackList) {
+        // 已有保存的布局（含自定义尺寸）→ 先恢复，再由下方同步检测决定是否重新生成。
+        // 注意：不能在这里无条件恢复——若歌单在保存布局之后又被改过（AI 推断/手动编辑），
+        // 必须用最新歌单重新生成，否则封面永远停留在旧内容。
+        布局set(项目.coverLayout);
+        上次歌单.current = ""; // 强制下方同步检测在首次渲染时比对并可能重新生成
+      } else if (项目.coverLayout) {
         布局set(项目.coverLayout);
       } else {
         void 初始化();
@@ -111,7 +116,9 @@ export default function 封面设计() {
     const 当前曲目 = JSON.stringify(项目.trackList.tracks);
     const 当前信息 = JSON.stringify([项目.trackList.albumTitle, 项目.trackList.artist]);
     const 签名 = `${当前曲目}|${当前信息}`;
-    if (上次歌单.current && 上次歌单.current !== 签名) {
+    // 上次歌单.current 为空（首次进入/刚恢复保存布局）也参与比对：
+    // 与当前歌单不一致说明保存的布局已过时，应重新生成。
+    if (上次歌单.current !== 签名) {
       轨道不同步set(true);
       void 初始化();
     }
