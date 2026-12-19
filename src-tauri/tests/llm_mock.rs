@@ -52,6 +52,7 @@ async fn 流式转发_增量按序拼接() {
         model: "mock-model".into(),
         messages: vec![ChatMessage::user("hi")],
         temperature: 0.2,
+        web_search: false,
     };
     let 增量 = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
     let 增量克隆 = 增量.clone();
@@ -74,6 +75,7 @@ async fn 自动重试_首次500二次成功() {
         model: "mock-model".into(),
         messages: vec![ChatMessage::user("hi")],
         temperature: 0.2,
+        web_search: false,
     };
     let 输出 = chat_stream(&base, "sk-test", &请求, |_| {}).await;
     assert!(输出.is_ok(), "二次应成功：{:?}", 输出.err());
@@ -99,6 +101,7 @@ async fn 连接失败_返回中文错误() {
         model: "m".into(),
         messages: vec![ChatMessage::user("hi")],
         temperature: 0.2,
+        web_search: false,
     };
     let 错误 = chat_stream(&base, "", &请求, |_| {}).await.unwrap_err();
     assert!(!错误.message.is_empty(), "错误信息应为中文非空");
@@ -115,6 +118,7 @@ async fn 未配置地址_返回不可用() {
         model: "m".into(),
         messages: vec![],
         temperature: 0.2,
+        web_search: false,
     };
     let 错误 = chat_stream("", "", &请求, |_| {}).await.unwrap_err();
     assert_eq!(错误.code, "llm_unavailable");
@@ -147,6 +151,7 @@ async fn 推断场景_mock返回十曲名_json可解析() {
         model: "mock-model".into(),
         messages: vec![ChatMessage::user("推断")],
         temperature: 0.3,
+        web_search: false,
     };
     let 输出 = chat_stream(&base, "sk-test", &请求, |_| {}).await.expect("应成功");
     // 前端按同契约解析：字符串数组。

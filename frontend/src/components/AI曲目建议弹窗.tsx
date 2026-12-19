@@ -44,6 +44,7 @@ export default function AI曲目建议弹窗({ 场景, payload, onCancel, onAppl
           payload.year ? `年份：${payload.year as string}` : "年份：（空）",
           `文件名：${(payload.fileName as string) || "（空）"}`,
           `分轨时间轴：${Array.isArray(payload.trackStartsSec) ? (payload.trackStartsSec as number[]).length : 0} 个切分点（秒）`,
+          `联网搜索：${payload.webSearch ? "已开启（模型可自主搜索专辑资料核实）" : "未开启"}`,
         ].join("\n")
       : `曲名文本：${Array.isArray(payload.titles) ? (payload.titles as { title: string }[]).length : 0} 条（不含音频与封面图）`;
 

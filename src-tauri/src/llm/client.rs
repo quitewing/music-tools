@@ -21,6 +21,9 @@ pub struct ChatRequest {
     pub model: String,
     pub messages: Vec<ChatMessage>,
     pub temperature: f64,
+    /// 是否开启 DeepSeek 联网搜索工具（deepseek_web_search + deepseek_read_url）。
+    /// 仅 DeepSeek 兼容服务识别；其他 OpenAI 兼容服务会忽略或报 400。
+    pub web_search: bool,
 }
 
 /// 对话消息（role = system/user/assistant）。
@@ -206,7 +209,7 @@ fn 请求体(请求: &ChatRequest, _api_key: &str) -> Result<serde_json::Value, 
             "未配置模型名称，请在设置中填写",
         ));
     }
-    Ok(serde_json::json!({
+    let mut 体 = serde_json::json!({
         "model": 请求.model,
         "messages": 请求.messages.iter().map(|m| serde_json::json!({
             "role": m.role,
@@ -214,7 +217,15 @@ fn 请求体(请求: &ChatRequest, _api_key: &str) -> Result<serde_json::Value, 
         })).collect::<Vec<_>>(),
         "temperature": 请求.temperature,
         "stream": true,
-    }))
+    });
+    // DeepSeek 联网工具：声明后模型自主决定是否搜索（tool_choice 不能指定，否则 400）。
+    if 请求.web_search {
+        体["tools"] = serde_json::json!([
+            {"type": "deepseek_web_search"},
+            {"type": "deepseek_read_url"},
+        ]);
+    }
+    Ok(体)
 }
 
 /// 发送流式对话请求：增量文本经 `on_delta` 回调转发，返回完整输出。
@@ -321,6 +332,7 @@ pub async fn test_connection(
             ChatMessage::user("ping"),
         ],
         temperature: 0.0,
+        web_search: false,
     };
     let mut 丢弃 = |_: &str| {};
     let 输出 = chat_stream(base_url, api_key, &请求, &mut 丢弃).await?;
@@ -411,12 +423,29 @@ mod tests {
             model: "gpt-4o-mini".into(),
             messages: vec![ChatMessage::user("hi")],
             temperature: 0.3,
+            web_search: false,
         };
         let 值 = 请求体(&请求, "sk-test").unwrap();
         assert_eq!(值["model"], "gpt-4o-mini");
         assert_eq!(值["stream"], true);
         assert_eq!(值["messages"][0]["role"], "user");
         assert_eq!(值["temperature"], 0.3);
+        assert!(值.get("tools").is_none(), "未开启联网时不应带 tools");
+    }
+
+    #[test]
+    fn 请求体_开启联网搜索时声明deepseek工具() {
+        let 请求 = ChatRequest {
+            model: "deepseek-flash".into(),
+            messages: vec![ChatMessage::user("hi")],
+            temperature: 0.1,
+            web_search: true,
+        };
+        let 值 = 请求体(&请求, "sk-test").unwrap();
+        let tools = 值["tools"].as_array().expect("应声明 tools");
+        assert_eq!(tools.len(), 2);
+        assert_eq!(tools[0]["type"], "deepseek_web_search");
+        assert_eq!(tools[1]["type"], "deepseek_read_url");
     }
 
     #[test]
@@ -425,6 +454,7 @@ mod tests {
             model: "  ".into(),
             messages: vec![],
             temperature: 0.3,
+            web_search: false,
         };
         let 错误 = 请求体(&请求, "").unwrap_err();
         assert_eq!(错误.code, LLM_UNAVAILABLE_CODE);

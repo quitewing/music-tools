@@ -620,6 +620,9 @@ export default function 歌单核对() {
                       : undefined,
                   fileName: 项目.audioPath ? 文件名(项目.audioPath) : undefined,
                   trackStartsSec: 曲目.map((t) => t.startSec),
+                  // track-infer 固定开启联网搜索（后端按场景声明 DeepSeek 工具）；
+                  // 此处仅用于弹窗"发送内容"展示。
+                  webSearch: true,
                 }
               : {
                   titles: 曲目.map((t) => ({ id: t.id, title: t.title })),

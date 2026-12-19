@@ -736,10 +736,14 @@ pub async fn llm_suggest(
         "track-infer" | "track-clean" => llm.temperature.min(0.1),
         _ => llm.temperature,
     };
+    // track-infer 开启 DeepSeek 联网搜索：模型可自主搜索专辑资料，
+    // 弥补轻量模型对冷门专辑记忆不足（仅 DeepSeek 兼容服务识别该工具声明）。
+    let 联网搜索 = scene == "track-infer";
     let 请求 = crate::llm::client::ChatRequest {
         model: llm.model.clone(),
         messages: 消息,
         temperature: 温度,
+        web_search: 联网搜索,
     };
 
     // 流式转发：增量 → llm://token；完成 → llm://done；失败 → llm://error。
