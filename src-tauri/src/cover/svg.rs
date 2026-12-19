@@ -303,9 +303,9 @@ mod tests {
         assert_eq!(svg.matches("stroke-dasharray").count(), 3);
         // 中文专辑名正常输出（不转码为乱码）
         assert!(svg.contains("专辑名"));
-        // 总尺寸声明：宽 = 3+122+12+122+3 = 262mm，高 = 3+122+3 = 128mm
-        assert!(svg.contains("width=\"262.00mm\""));
-        assert!(svg.contains("height=\"128.00mm\""));
+        // 总尺寸声明（磁带三折页）：宽 = 3+25+13.5+65+3 = 109.5mm，高 = 3+101.5+3 = 107.5mm
+        assert!(svg.contains("width=\"109.50mm\""));
+        assert!(svg.contains("height=\"107.50mm\""));
     }
 
     #[test]

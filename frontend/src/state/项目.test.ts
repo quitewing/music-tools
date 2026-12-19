@@ -65,8 +65,8 @@ const 样例布局 = (): CoverLayout => ({
   showMarks: true,
   faces: {
     front: {
-      wMm: 122,
-      hMm: 122,
+      wMm: 65,
+      hMm: 101.5,
       elements: [
         {
           kind: "text",
@@ -82,8 +82,8 @@ const 样例布局 = (): CoverLayout => ({
         },
       ],
     },
-    back: { wMm: 122, hMm: 122, elements: [] },
-    spine: { wMm: 12, hMm: 122, elements: [] },
+    back: { wMm: 25, hMm: 101.5, elements: [] },
+    spine: { wMm: 13.5, hMm: 101.5, elements: [] },
   },
 });
 

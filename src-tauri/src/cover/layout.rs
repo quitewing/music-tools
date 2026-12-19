@@ -86,13 +86,13 @@ pub fn layout_from_track_list(
     // 背面：B 面曲目
     layout.faces.back.elements = vec![CoverElement::Text {
         text: side_text(&side_b, track_list, "B"),
-        x: 10.0,
-        y: 14.0,
+        x: 4.0,
+        y: 10.0,
         font_family: "Noto Sans SC".into(),
-        font_size_mm: 4.0,
+        font_size_mm: 3.0,
         color: "#333333".into(),
         align: "left".into(),
-        max_width_mm: layout.faces.back.w_mm - 20.0,
+        max_width_mm: layout.faces.back.w_mm - 8.0,
         auto_wrap: true,
     }];
 

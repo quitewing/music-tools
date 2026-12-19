@@ -135,9 +135,9 @@ mod tests {
     fn 版面总尺寸_含出血() {
         let layout = default_jcard_layout();
         let (w, h) = total_size_mm(&layout);
-        // 3 + 122 + 12 + 122 + 3 = 262；3 + 122 + 3 = 128
-        assert!((w - 262.0).abs() < 0.01);
-        assert!((h - 128.0).abs() < 0.01);
+        // 磁带三折页：3 + 25 + 13.5 + 65 + 3 = 109.5；3 + 101.5 + 3 = 107.5
+        assert!((w - 109.5).abs() < 0.01);
+        assert!((h - 107.5).abs() < 0.01);
     }
 
     #[test]
@@ -175,7 +175,7 @@ mod tests {
             let result = export_cover(&layout, &options, Some("测试专辑")).unwrap();
             assert!(std::path::Path::new(&result.path).exists(), "{format} 文件应存在");
             assert!(result.pixel_width > 0 && result.pixel_height > 0);
-            let expected_w = (262.0f64 * 96.0 / 25.4).round() as u32;
+            let expected_w = (109.5f64 * 96.0 / 25.4).round() as u32;
             assert_eq!(result.pixel_width, expected_w, "{format} 像素宽应正确");
         }
         std::fs::remove_dir_all(&dir).unwrap();

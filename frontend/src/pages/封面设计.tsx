@@ -12,7 +12,7 @@ import { 使用项目 } from "../state/项目";
 
 type 版面 = "front" | "back" | "spine";
 
-const 版面名: Record<版面, string> = { front: "正面", back: "背面", spine: "脊背" };
+const 版面名: Record<版面, string> = { front: "正面封面", back: "内折页/曲目单", spine: "书脊" };
 
 /** 不可变更新某个面的元素列表 */
 function 更新面元素(
@@ -146,8 +146,8 @@ export default function 封面设计() {
   }, [布局]);
 
   const 切自定义 = useCallback(async () => {
-    const 宽 = Number(window.prompt("正面宽度（mm）", "122"));
-    const 高 = Number(window.prompt("正面高度（mm）", "122"));
+    const 宽 = Number(window.prompt("正面宽度（mm）", "65"));
+    const 高 = Number(window.prompt("正面高度（mm）", "101.5"));
     if (!Number.isFinite(宽) || !Number.isFinite(高) || 宽 <= 0 || 高 <= 0) return;
     try {
       布局set(await customCoverLayout(宽, 高));

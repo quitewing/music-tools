@@ -214,7 +214,7 @@ export function listRecentProjects(): Promise<RecentEntry[]> {
 
 /* ---------- 封面预览（T1.5，FR3-2/3-3） ---------- */
 
-/** 默认 J 卡布局（正 122×122 + 脊 12 + 背 122×122 + 出血 3mm） */
+/** 默认磁带 J 卡布局（三折页：正 65×101.5 + 脊 13.5 + 内折页 25×101.5 + 出血 3mm） */
 export function defaultCoverLayout(): Promise<CoverLayout> {
   return invokeCmd<CoverLayout>("default_cover_layout");
 }

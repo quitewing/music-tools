@@ -6,7 +6,6 @@
 /// - DPI：SVG 以 mm 声明物理尺寸，resvg 按 96dpi 基准缩放，
 ///   目标像素 = mm × dpi / 25.4。
 
-use std::sync::Arc;
 
 use resvg::usvg;
 
