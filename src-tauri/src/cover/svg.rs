@@ -192,12 +192,15 @@ fn write_element(svg: &mut String, element: &CoverElement, ox: f64, oy: f64, lay
             let draw_h = ph * crop.scale;
             let draw_x = px + (pw - draw_w) / 2.0 + crop.offset_x * scale;
             let draw_y = py + (ph - draw_h) / 2.0 + crop.offset_y * scale;
+            // 预览/导出同源：本地图片读入并转 data URI 内嵌，
+            // 否则浏览器内联渲染的 SVG 无法解析磁盘路径（显示破图占位符）。
+            let href = image_to_data_uri(src);
             writeln!(
                 svg,
                 "<image href=\"{}\" x=\"{draw_x:.2}\" y=\"{draw_y:.2}\" \
                  width=\"{draw_w:.2}\" height=\"{draw_h:.2}\" \
                  clip-path=\"url(#{clip_id})\" preserveAspectRatio=\"none\"/>",
-                escape_xml(src)
+                href
             )
             .unwrap();
         }
@@ -263,6 +266,31 @@ fn write_element(svg: &mut String, element: &CoverElement, ox: f64, oy: f64, lay
         }
     }
     let _ = layout; // 预留：custom 模板差异化渲染
+}
+
+/// 把图片路径转为 data URI（base64 内嵌）。
+/// 读文件失败时回退原始路径转义串（导出链路 resvg 仍可读磁盘路径；
+/// 浏览器预览链路失败时显示破图，由调用方提示）。
+pub fn image_to_data_uri(src: &str) -> String {
+    use base64::Engine as _;
+    let path = std::path::Path::new(src);
+    let Ok(bytes) = std::fs::read(path) else {
+        return escape_xml(src);
+    };
+    let mime = match path
+        .extension()
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .as_deref()
+    {
+        Some("png") => "image/png",
+        Some("jpg") | Some("jpeg") => "image/jpeg",
+        Some("webp") => "image/webp",
+        _ => "image/jpeg",
+    };
+    format!(
+        "data:{mime};base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(bytes)
+    )
 }
 
 /// 把任意字符串转为合法 SVG id（仅字母数字与连字符）。
@@ -380,6 +408,32 @@ mod tests {
         assert!(svg.contains("<image href=\"assets/cover.jpg\""));
         assert!(svg.contains("clip-path="));
         assert!(svg.contains("<rect") && svg.matches("<rect").count() >= 5);
+    }
+
+    #[test]
+    fn 图片路径转data_uri_真实文件内嵌成功() {
+        let dir = std::env::temp_dir().join(format!(
+            "tape-svg-datauri-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("tiny.png");
+        // 1×1 透明 PNG
+        let png: [u8; 67] = [
+            137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1,
+            8, 6, 0, 0, 0, 31, 21, 196, 137, 0, 0, 0, 11, 73, 68, 65, 84, 120, 156, 99, 0, 1, 0,
+            0, 5, 0, 1, 13, 10, 45, 180, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
+        ];
+        std::fs::write(&path, png).unwrap();
+        let uri = image_to_data_uri(&path.to_string_lossy());
+        assert!(uri.starts_with("data:image/png;base64,"), "应为 PNG data URI");
+        // 不存在的文件回退为转义路径（不 panic）
+        let fallback = image_to_data_uri("/tmp/不存在的图-12345.png");
+        assert!(fallback.contains("不存在的图"));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
