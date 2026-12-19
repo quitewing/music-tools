@@ -15,7 +15,7 @@ export default function Shell() {
           <small>把专辑做成可收藏的磁带</small>
         </div>
         <nav className="nav">
-          <NavLink to="/最近项目">🏠 最近项目</NavLink>
+          <NavLink to="/我的项目">🏠 我的项目</NavLink>
           <NavLink to="/导入">📁 导入素材</NavLink>
           <NavLink to="/设置">⚙️ 设置</NavLink>
         </nav>

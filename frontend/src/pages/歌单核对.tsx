@@ -324,6 +324,9 @@ export default function 歌单核对() {
           </div>
         </div>
         <div className="row">
+          <button className="btn" onClick={() => 导航("/我的项目")}>
+            ← 我的项目
+          </button>
           {项目?.cuePath && (
             <button className="btn" disabled={忙碌} onClick={() => 项目.cuePath && void 解析(项目.cuePath, 项目.audioPath)}>
               ↩ 重新解析
