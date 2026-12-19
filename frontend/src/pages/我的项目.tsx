@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { listRecentProjects, toBridgeError } from "../api/bridge";
+import { deleteProject, listRecentProjects, toBridgeError } from "../api/bridge";
 import type { BridgeError, RecentEntry } from "../api/types";
 import { 使用项目 } from "../state/项目";
 
@@ -13,13 +13,16 @@ function 相对时间(ms: number): string {
   return `${Math.floor(diff / 86_400_000)} 天前`;
 }
 
-/** 最近项目页（T1.4，参考原型 01） */
-export default function 最近项目() {
+/** 我的项目页（T1.4，参考原型 01） */
+export default function 我的项目() {
   const 导航 = useNavigate();
   const 打开项目 = 使用项目((state) => state.打开项目);
   const [列表, 列表set] = useState<RecentEntry[]>([]);
   const [错误, 错误set] = useState<BridgeError | null>(null);
   const [忙碌id, 忙碌idset] = useState<string | null>(null);
+  /** 待二次确认删除的项目（null = 无弹窗） */
+  const [待删除, 待删除set] = useState<RecentEntry | null>(null);
+  const [删除中, 删除中set] = useState(false);
 
   const 刷新 = useCallback(async () => {
     try {
@@ -43,11 +46,28 @@ export default function 最近项目() {
     [打开项目, 导航],
   );
 
+  /** 确认删除：清目录与索引，刷新列表；若删的是当前打开的项目则清空状态 */
+  const 确认删除 = useCallback(async () => {
+    if (!待删除 || 删除中) return;
+    删除中set(true);
+    try {
+      await deleteProject(待删除.projectId);
+      const { 项目, 清除项目 } = 使用项目.getState();
+      if (项目?.projectId === 待删除.projectId) 清除项目();
+      待删除set(null);
+      await 刷新();
+    } catch (error) {
+      错误set(toBridgeError(error));
+    } finally {
+      删除中set(false);
+    }
+  }, [待删除, 删除中, 刷新]);
+
   return (
     <div className="page">
       <div className="page-head">
         <div>
-          <h1>最近项目</h1>
+          <h1>我的项目</h1>
           <div className="sub">打开历史专辑项目继续编辑，或到「导入素材」新建项目</div>
         </div>
         <button className="btn primary" onClick={() => 导航("/导入")}>
@@ -75,7 +95,7 @@ export default function 最近项目() {
               <tr>
                 <th>项目</th>
                 <th style={{ width: 140 }}>最近编辑</th>
-                <th style={{ width: 100 }} />
+                <th style={{ width: 170 }} />
               </tr>
             </thead>
             <tbody>
@@ -84,13 +104,25 @@ export default function 最近项目() {
                   <td>{entry.title}</td>
                   <td className="muted">{相对时间(entry.updatedAtMs)}</td>
                   <td>
-                    <button
-                      className="btn sm primary"
-                      disabled={忙碌id === entry.projectId}
-                      onClick={() => void 打开(entry)}
-                    >
-                      {忙碌id === entry.projectId ? "打开中…" : "打开"}
-                    </button>
+                    <div className="row" style={{ gap: 6, justifyContent: "flex-end" }}>
+                      <button
+                        className="btn sm primary"
+                        disabled={忙碌id === entry.projectId}
+                        onClick={() => void 打开(entry)}
+                      >
+                        {忙碌id === entry.projectId ? "打开中…" : "打开"}
+                      </button>
+                      <button
+                        className="btn sm"
+                        title="删除该项目（项目目录与素材副本一并删除，不可恢复）"
+                        onClick={() => {
+                          错误set(null);
+                          待删除set(entry);
+                        }}
+                      >
+                        删除
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -99,15 +131,32 @@ export default function 最近项目() {
         </div>
       )}
 
-      <div className="card" style={{ marginTop: 16 }}>
-        <h2>
-          🧪 调试：测试连接
-          <span className="tag muted">T0.2 · 验证 IPC 与事件链路</span>
-        </h2>
-        <div className="muted" style={{ fontSize: 12 }}>
-          IPC/事件链路样板已移至开发调试用途，详见 git 历史（T0.2）。
+      {待删除 && (
+        <div className="modal-overlay show" onClick={() => !删除中 && 待删除set(null)}>
+          <div className="modal" onClick={(event) => event.stopPropagation()}>
+            <h3>删除项目</h3>
+            <div className="sub">确定要删除「{待删除.title}」吗？</div>
+            <div className="banner warn" style={{ margin: "10px 0" }}>
+              将删除该项目的全部数据（歌单、封面布局、导入的素材副本），<strong>不可恢复</strong>。
+              原始素材文件夹不受影响。
+            </div>
+            <div className="foot">
+              <button className="btn" disabled={删除中} onClick={() => 待删除set(null)}>
+                取消
+              </button>
+              <button
+                className="btn primary"
+                style={{ background: "#d33", borderColor: "#d33" }}
+                disabled={删除中}
+                onClick={() => void 确认删除()}
+              >
+                {删除中 ? "删除中…" : "确认删除"}
+              </button>
+            </div>
+          </div>
         </div>
-      </div>
+      )}
+
     </div>
   );
 }
