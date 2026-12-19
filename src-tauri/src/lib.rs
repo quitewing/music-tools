@@ -47,6 +47,7 @@ pub fn run() {
             commands::import_folder,
             commands::import_files,
             commands::parse_cue,
+            commands::analyze_silence,
             commands::save_project,
             commands::load_project,
             commands::list_recent_projects,

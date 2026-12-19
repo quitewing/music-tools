@@ -607,6 +607,94 @@ pub async fn export_cover(
     }
 }
 
+/* ---------- 静音分轨（T2.1，FR2-2） ---------- */
+
+/// 静音检测分轨分析（job://progress kind="silence" 上报进度，支持取消）。
+/// 产出 TrackListResult（source=silence，曲名留空，待用户/LLM 补名）。
+#[tauri::command]
+pub async fn analyze_silence(
+    app: tauri::AppHandle,
+    registry: tauri::State<'_, crate::AppState>,
+    audio_path: String,
+    params: Option<crate::album::model::SilenceParams>,
+) -> Result<crate::album::model::TrackListResult, BridgeError> {
+    let job_id = format!("silence-{}", uuid_like());
+    let cancelled = registry.jobs.register(&job_id);
+    let params = params.unwrap_or_default();
+    emit_progress_kind(&app, &job_id, "silence", 0.0, "开始静音分析…");
+
+    let app_for_task = app.clone();
+    let job_for_task = job_id.clone();
+    let cancelled_for_task = cancelled.clone();
+    let outcome = tauri::async_runtime::spawn_blocking(move || {
+        // 节流：每 300ms 最多上报一次进度事件。
+        let last_emit = std::sync::Mutex::new(std::time::Instant::now());
+        crate::audio::silence::analyze_silence(
+            std::path::Path::new(&audio_path),
+            &params,
+            Some(&|progress| {
+                {
+                    let mut guard = last_emit.lock().expect("节流锁中毒");
+                    if guard.elapsed() < std::time::Duration::from_millis(300) {
+                        return;
+                    }
+                    *guard = std::time::Instant::now();
+                }
+                let fraction = if progress.total_sec > 0.0 {
+                    (progress.current_sec / progress.total_sec).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+                let _ = app_for_task.emit(
+                    "job://progress",
+                    JobProgressPayload {
+                        job_id: job_for_task.clone(),
+                        kind: "silence".to_string(),
+                        progress: fraction,
+                        message: Some(format!(
+                            "已分析 {:.0} 秒，发现 {} 个切分点",
+                            progress.current_sec, progress.found_splits
+                        )),
+                    },
+                );
+            }),
+            Some(&cancelled_for_task),
+        )
+    })
+    .await;
+    registry.jobs.unregister(&job_id);
+
+    match outcome {
+        Ok(Ok(result)) => {
+            emit_progress_kind(&app, &job_id, "silence", 1.0, "分析完成");
+            let _ = app.emit(
+                "job://done",
+                JobDonePayload {
+                    job_id,
+                    result: serde_json::to_value(&result).expect("序列化"),
+                },
+            );
+            Ok(result)
+        }
+        Ok(Err(message)) => {
+            let error = if message == "任务已取消" {
+                BridgeError::new(JobErrorCode::Cancelled.to_string(), message)
+            } else {
+                BridgeError::new(JobErrorCode::Audio.to_string(), message)
+            };
+            let _ = app.emit(
+                "job://error",
+                JobErrorPayload {
+                    job_id,
+                    error: error.clone(),
+                },
+            );
+            Err(error)
+        }
+        Err(e) => Err(to_bridge_error(e)),
+    }
+}
+
 /// 带 kind 的进度事件（demo_job 用 emit_progress 固定 kind="demo"）。
 fn emit_progress_kind(
     app: &tauri::AppHandle,

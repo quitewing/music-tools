@@ -56,12 +56,16 @@ pub struct ImportResult {
 }
 
 /// 静音分轨参数。
+/// 阈值/最短静音/块长沿用架构文档 §4；最短曲目为开发计划 T2.1 要求的
+/// 第 4 个可调参数（带默认值，T2.2 参数弹窗会暴露给用户）。
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SilenceParams {
     pub threshold_db: f64,
     pub min_silence_sec: f64,
     pub chunk_sec: f64,
+    #[serde(default = "default_min_track_sec")]
+    pub min_track_sec: f64,
 }
 
 impl Default for SilenceParams {
@@ -70,8 +74,13 @@ impl Default for SilenceParams {
             threshold_db: -40.0,
             min_silence_sec: 2.0,
             chunk_sec: 1.0,
+            min_track_sec: 10.0,
         }
     }
+}
+
+fn default_min_track_sec() -> f64 {
+    10.0
 }
 
 /// 歌单结果（CUE 解析 / 静音分轨共用），warnings 面向用户提示。
