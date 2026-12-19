@@ -40,7 +40,7 @@ export default function 封面设计() {
   const 防抖 = useRef<ReturnType<typeof setTimeout> | null>(null);
   const 上次歌单 = useRef<string | null>(null);
 
-  /** 布局变化 → 300ms 防抖重新预览 */
+  /** 布局变化 → 300ms 防抖重新预览 + 800ms 防抖自动保存到项目 */
   useEffect(() => {
     if (!布局) return;
     if (防抖.current) clearTimeout(防抖.current);
@@ -51,6 +51,22 @@ export default function 封面设计() {
       if (防抖.current) clearTimeout(防抖.current);
     };
   }, [布局]);
+
+  // 布局自动持久化：任何变更（自定义尺寸/预设/元素编辑/标记开关）
+  // 800ms 防抖写入项目并落盘，下次进入页面/重启应用后保持不变。
+  const 首次渲染 = useRef(true);
+  useEffect(() => {
+    if (!布局 || !项目) return;
+    if (首次渲染.current) {
+      首次渲染.current = false;
+      return;
+    }
+    const 定时器 = setTimeout(() => {
+      使用项目.setState({ 项目: { ...项目, coverLayout: 布局 } });
+      void 立即保存();
+    }, 800);
+    return () => clearTimeout(定时器);
+  }, [布局, 项目, 立即保存]);
 
   /** 进入页面：用歌单 + 封面图生成初始布局 */
   const 初始化 = useCallback(async () => {
@@ -75,7 +91,14 @@ export default function 封面设计() {
   }, [项目, 更新歌单]);
 
   useEffect(() => {
-    if (!布局 && 项目) void 初始化();
+    if (!布局 && 项目) {
+      if (项目.coverLayout) {
+        // 已有保存的布局（含自定义尺寸）→ 直接恢复，不重新生成
+        布局set(项目.coverLayout);
+      } else {
+        void 初始化();
+      }
+    }
   }, [布局, 项目, 初始化]);
 
   /** 歌单在别的页面被改过 → 提示同步曲目文本 */
