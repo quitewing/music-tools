@@ -59,6 +59,10 @@ fn is_wide(ch: char) -> bool {
 
 /// 按 maxWidthPx 贪心换行；返回行列表（auto_wrap=false 时原样单行）。
 pub fn wrap_text(text: &str, max_width_px: f64, font_size_px: f64, auto_wrap: bool) -> Vec<String> {
+    // 显式换行符始终生效（书脊逐字竖排依赖此行为，即使 auto_wrap=false）
+    if text.contains('\n') {
+        return text.split('\n').map(|s| s.to_string()).collect();
+    }
     if !auto_wrap || max_width_px <= 0.0 {
         return vec![text.to_string()];
     }

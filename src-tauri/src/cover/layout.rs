@@ -12,7 +12,7 @@ pub const MINUTES_PER_SIDE: f64 = 22.0;
 /// - 按累计时长 ~22min/面 把曲目拆为 A/B 面（side 字段写回歌单）；
 /// - 正面：顶部标题区（专辑名 + 歌手）+ 封面图（coverPath 提供时，标题区以下）；
 /// - 内折页（back 字段）：上段 SIDE A 曲目、下段 SIDE B 曲目、底部版权占位行；
-/// - 书脊：竖排「专辑名 · 歌手」（rotate=-90，自上而下阅读）。
+/// - 书脊：逐字竖排「专辑名 · 歌手」（每字正立、自上而下，参照实体磁带）。
 /// 标题与曲名会做本地杂质清理（去除 `[...网站]` 等来源后缀，不依赖 LLM）。
 /// 返回 (布局, 写入 side 后的歌单)。
 pub fn layout_from_track_list(
@@ -49,21 +49,15 @@ pub fn layout_from_track_list(
         .map(clean_noise)
         .unwrap_or_default();
 
-    // 正面：顶部标题区（专辑名按视觉行数自适应高度 + 歌手行）→ 封面图占其余区域。
-    // 标题字号随长度收缩（长专辑名不挤爆标题区），歌手行/图片起点随标题实际高度下推。
+    // 正面：顶部标题区（专辑名**单行显示**，字号自适应收缩）+ 歌手行 → 封面图占其余区域。
+    // 字号从大到小收缩直到一行容纳（下限 4mm；极端长名单行也放不下时保持 4mm）。
     let title_max_w = front_w - 10.0;
-    // 字号自适应：优先 7.5mm，放不下两行内则收缩，保证标题区可控
-    let title_font = if visual_lines(&title, title_max_w, 7.5) <= 2.0 {
-        7.5
-    } else if visual_lines(&title, title_max_w, 6.0) <= 2.0 {
-        6.0
-    } else {
-        5.0
-    };
-    let title_lines = visual_lines(&title, title_max_w, title_font).max(1.0);
+    let title_font = [8.0_f64, 7.0, 6.0, 5.0, 4.0]
+        .into_iter()
+        .find(|size| visual_lines(&title, title_max_w, *size) <= 1.0)
+        .unwrap_or(4.0);
     let title_line_h = title_font * 1.35;
-    let title_block_h = (10.0 + title_lines * title_line_h + 7.0)
-        .min(front_h * 0.45); // 标题区最高占正面 45%，避免长名吃掉图片
+    let title_block_h = 10.0 + title_line_h + 7.0; // 单行标题区高度
     let mut front_elements = vec![
         CoverElement::Text {
             text: title.clone(),
@@ -74,14 +68,14 @@ pub fn layout_from_track_list(
             color: "#111111".into(),
             align: "center".into(),
             max_width_mm: title_max_w,
-            auto_wrap: true,
+            auto_wrap: false, // 单行显示，不跳行
             rotate: None,
         },
         CoverElement::Text {
             text: if artist.is_empty() {
-                format!("A/B 面 · 共 {} 首", track_list.tracks.len())
+                "A/B 面".to_string()
             } else {
-                format!("{artist} · 共 {} 首", track_list.tracks.len())
+                artist.clone()
             },
             x: front_w / 2.0,
             y: title_block_h - 2.0,
@@ -89,7 +83,7 @@ pub fn layout_from_track_list(
             font_size_mm: 4.0,
             color: "#555555".into(),
             align: "center".into(),
-            max_width_mm: front_w - 10.0,
+            max_width_mm: title_max_w,
             auto_wrap: false,
             rotate: None,
         },
@@ -158,22 +152,33 @@ pub fn layout_from_track_list(
         },
     ];
 
-    // 书脊：竖排「专辑名 · 歌手」（svg.rs 对负值 rotate 渲染为竖排文本）
+    // 书脊：逐字竖排「专辑名 · 歌手」（参照实体磁带：每字正立、自上而下，
+    // 用"每字一行"的换行实现，而非整句旋转——旋转会导致字形躺倒）。
+    let spine_text = if artist.is_empty() {
+        title.clone()
+    } else {
+        format!("{title} · {artist}")
+    };
+    let spine_font = 3.4;
+    // 字号自适应：保证总字数在脊高内（每字行高 ≈ 字号 × 1.15）
+    let spine_font = if spine_text.chars().count() as f64 * spine_font * 1.15
+        > layout.faces.spine.h_mm - 10.0
+    {
+        ((layout.faces.spine.h_mm - 10.0) / (spine_text.chars().count() as f64 * 1.15)).min(3.4)
+    } else {
+        spine_font
+    };
     layout.faces.spine.elements = vec![CoverElement::Text {
-        text: if artist.is_empty() {
-            title.clone()
-        } else {
-            format!("{title} · {artist}")
-        },
+        text: vertical_text(&spine_text),
         x: layout.faces.spine.w_mm / 2.0,
-        y: 6.0,
+        y: 6.0 + spine_font,
         font_family: "Noto Sans SC".into(),
-        font_size_mm: 3.2,
+        font_size_mm: spine_font,
         color: "#222222".into(),
-        align: "left".into(),
-        max_width_mm: layout.faces.spine.h_mm - 12.0,
+        align: "center".into(),
+        max_width_mm: layout.faces.spine.w_mm - 1.0,
         auto_wrap: false,
-        rotate: Some(90.0),
+        rotate: None,
     }];
 
     (layout, updated)
@@ -208,6 +213,14 @@ fn side_text(side: &[String], track_list: &TrackListResult, label: &str, _cleane
         .collect::<Vec<_>>()
         .join("\n");
     format!("{header}{body}")
+}
+
+/// 逐字竖排：每个字符独占一行（书脊文字用，配合 auto_wrap=false）。
+fn vertical_text(text: &str) -> String {
+    text.chars()
+        .map(|ch| ch.to_string())
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// 估算文本在给定宽度下的"视觉行数"（CJK 按字宽、拉丁按 0.55 字宽，
@@ -416,12 +429,12 @@ mod tests {
         assert!(matches!(layout.faces.front.elements[2], CoverElement::Image { .. }));
         // 内折页：SIDE A + SIDE B + 版权行 = 3 个元素
         assert_eq!(layout.faces.back.elements.len(), 3);
-        // 脊：1 个竖排文本（rotate = -90）
+        // 脊：1 个逐字竖排文本（每字一行，不旋转）
         assert_eq!(layout.faces.spine.elements.len(), 1);
         if let CoverElement::Text { text, rotate, .. } = &layout.faces.spine.elements[0] {
-            assert!(text.contains("梦开始的地方"));
-            assert!(text.contains("童安格"));
-            assert_eq!(*rotate, Some(90.0), "书脊文本应竖排（顺时针）");
+            assert!(text.contains('梦') && text.contains('童'), "应含专辑名与歌手");
+            assert!(text.lines().count() >= 8, "应逐字竖排（每字一行）");
+            assert_eq!(*rotate, None, "逐字竖排不需要旋转");
         } else {
             panic!("脊应为文本元素");
         }
@@ -494,26 +507,31 @@ mod tests {
         track_list.artist = Some("童安格".into());
         let (layout, _) = layout_from_track_list(&track_list, Some(Path::new("assets/cover.jpg")));
         let front_h = layout.faces.front.h_mm;
-        // 「其实你不懂我的心」9 字在 55mm 宽、7.5mm 字号下恰好两行内 → 保持 7.5
+        // 新行为：标题单行显示，字号自适应收缩
         match &layout.faces.front.elements[0] {
             CoverElement::Text {
                 font_size_mm,
                 max_width_mm,
+                auto_wrap,
                 ..
             } => {
-                assert!(
-                    (*font_size_mm - 7.5).abs() < f64::EPSILON,
-                    "两行内可容纳时保持大字号"
-                );
+                assert!(!auto_wrap, "标题应单行不跳行");
                 let lines = visual_lines("其实你不懂我的心", *max_width_mm, *font_size_mm);
-                assert!(lines <= 2.0, "标题不应超过两行：{lines}");
+                assert!(lines <= 1.0, "标题应为单行：{lines} 行，字号 {font_size_mm}");
             }
             _ => panic!("第一个元素应为标题文本"),
         }
-        // 歌手行 y 坐标 > 标题首行基线（不重叠）
+        // 歌手行只显示歌手名（无"共 N 首"）
+        match &layout.faces.front.elements[1] {
+            CoverElement::Text { text, .. } => {
+                assert_eq!(text, "童安格");
+                assert!(!text.contains("共"), "歌手行不应含曲目数");
+            }
+            _ => panic!("第二个元素应为歌手行"),
+        }
         let singer_y = match &layout.faces.front.elements[1] {
             CoverElement::Text { y, .. } => *y,
-            _ => panic!("第二个元素应为歌手行"),
+            _ => panic!(),
         };
         let title_y = match &layout.faces.front.elements[0] {
             CoverElement::Text { y, .. } => *y,
