@@ -1,0 +1,136 @@
+/**
+ * IPC 桥接层（T0.2）：command 调用封装 + 事件订阅封装。
+ *
+ * 约定：
+ * - 所有 command 经 `invokeCmd` 调用，Rust `Err` 统一转换为结构化 `BridgeError`（含错误码）；
+ * - 长任务事件（job://progress / done / error）经 `subscribeJob` 订阅，
+ *   返回的句柄调用 `.cancel()` 即取消订阅；支持按 jobId 过滤。
+ */
+
+import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+
+import type {
+  BridgeError,
+  DemoJobRequest,
+  DemoJobResult,
+  JobDonePayload,
+  JobErrorPayload,
+  JobProgressPayload,
+} from "./types";
+
+/* ---------- 错误码（与 Rust 侧 JobErrorCode 对应） ---------- */
+
+export const ErrorCodes = {
+  Cancelled: "cancelled",
+  Io: "io",
+  Audio: "audio",
+  Config: "config",
+  Llm: "llm",
+  Export: "export",
+  Unknown: "unknown",
+} as const;
+
+export type ErrorCode = (typeof ErrorCodes)[keyof typeof ErrorCodes];
+
+/**
+ * 结构化错误（跨 IPC 边界的统一格式）。
+ * Rust 侧命令返回 `Result<T, BridgeError>`；Tauri 会把 Err 以字符串形式
+ * reject，此处先尝试解析 JSON（BridgeError 序列化结果），失败则兜底包装。
+ */
+export function toBridgeError(raw: unknown): BridgeError {
+  if (typeof raw === "string") {
+    try {
+      const parsed = JSON.parse(raw) as Partial<BridgeError>;
+      if (parsed && typeof parsed.message === "string" && typeof parsed.code === "string") {
+        return parsed as BridgeError;
+      }
+    } catch {
+      /* 非 JSON，走兜底 */
+    }
+    return { code: ErrorCodes.Unknown, message: raw };
+  }
+  if (raw instanceof Error) {
+    return { code: ErrorCodes.Unknown, message: raw.message };
+  }
+  return { code: ErrorCodes.Unknown, message: `未知错误：${String(raw)}` };
+}
+
+/** 统一 command 调用：成功返回 T，失败抛出 BridgeError。 */
+export async function invokeCmd<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+  try {
+    return await invoke<T>(command, args);
+  } catch (error) {
+    throw toBridgeError(error);
+  }
+}
+
+/* ---------- 事件订阅封装 ---------- */
+
+type JobHandlers = {
+  /** 进度事件（可选） */
+  onProgress?: (payload: JobProgressPayload) => void;
+  /** 完成事件；未提供时 done 仅作为收尾信号 */
+  onDone?: (payload: JobDonePayload) => void;
+  /** 失败/取消事件 */
+  onError?: (payload: JobErrorPayload) => void;
+};
+
+export interface JobSubscription {
+  /** 取消订阅（幂等）。注意：仅解除前端监听，不取消后端任务 */
+  cancel: () => Promise<void>;
+  /** 仅当订阅时指定了 jobId 过滤，才有意义 */
+  jobId?: string;
+}
+
+/**
+ * 订阅某个 jobId 的任务事件。jobId 缺省时接收全部任务的进度事件
+ * （done/error 同样透传，由调用方自行过滤）。
+ */
+export async function subscribeJob(
+  jobId: string | undefined,
+  handlers: JobHandlers,
+): Promise<JobSubscription> {
+  const matches = (id: string) => jobId === undefined || id === jobId;
+  const unlistens: UnlistenFn[] = [];
+  const add = async (name: string, handler: (payload: never) => void) => {
+    unlistens.push(
+      await listen(name, (event) => {
+        const payload = event.payload as { jobId: string };
+        if (matches(payload.jobId)) handler(event.payload as never);
+      }),
+    );
+  };
+  if (handlers.onProgress) {
+    await add("job://progress", handlers.onProgress as (payload: never) => void);
+  }
+  if (handlers.onDone) {
+    await add("job://done", handlers.onDone as (payload: never) => void);
+  }
+  if (handlers.onError) {
+    await add("job://error", handlers.onError as (payload: never) => void);
+  }
+  return {
+    jobId,
+    cancel: async () => {
+      while (unlistens.length > 0) unlistens.pop()?.();
+    },
+  };
+}
+
+/* ---------- 样板/示例命令 ---------- */
+
+/** 验证 IPC 通道连通性（T0.1 示例命令） */
+export function ping(): Promise<string> {
+  return invokeCmd<string>("ping");
+}
+
+/** 长任务样板：发起后通过 subscribeJob 接收 ≥2 次进度事件 */
+export function demoJob(request: DemoJobRequest): Promise<DemoJobResult> {
+  return invokeCmd<DemoJobResult>("demo_job", { request });
+}
+
+/** 取消运行中的长任务（返回是否命中） */
+export function cancelJob(jobId: string): Promise<boolean> {
+  return invokeCmd<boolean>("cancel_job", { jobId });
+}

@@ -64,17 +64,17 @@ cd src-tauri && cargo check && cargo test   # 后端检查与测试
 
 每个任务合并前的基线要求：`cargo test` + `npm run build` 全绿。
 
-## 6. 当前进度（截至 2026-12-18）
+## 6. 当前进度（截至 2026-12-19）
 
-**Phase 0 进行中：T0.1 已完成，下一个任务是 T0.2。**
+**Phase 0 进行中：T0.1、T0.2 已完成，下一个任务是 T0.3。**
 
 > **强制规则：每完成 `docs/开发计划.md` 中指定的一个任务（T 编号），必须立即更新本表的对应行**——状态改为 ✅ 并标注完成日期，备注里写清关键实现点、验证结果与任何偏离计划之处；同时更新表格上方的「当前进度」一句话摘要。未完成的任务不要改动状态。此规则优先于一切，任何会话完成任务后都要执行。
 
 | 任务 | 状态 | 说明 |
 | --- | --- | --- |
 | T0.1 项目脚手架与应用壳 | ✅ 已完成 | Tauri 2 + React/Vite 工程、导航壳（侧边栏 + 四步顶栏）、6 个占位页、全套图标、README/.gitignore；`npm run build`、`cargo check/test`、`npx tauri dev` 均已验证通过 |
-| T0.2 共享类型与 IPC/事件骨架 | ⬜ 未开始（**下一步**） | 落地架构文档 §4 双侧类型、`bridge.ts`、`ping` 扩展、`job://progress` 事件样板 |
-| T0.3 配置与密钥管理（设置页） | ⬜ 未开始 | |
+| T0.2 共享类型与 IPC/事件骨架 | ✅ 已完成（2026-12-19） | `src-tauri/src/album/model.rs` 落地架构文档 §4 全部类型（serde camelCase + 可选字段 skip），`frontend/src/api/types.ts` 同构 TS 类型；`bridge.ts` 统一错误包装（`BridgeError` 含错误码，`ErrorCodes` 集中定义）与 `subscribeJob` 事件订阅（jobId 过滤 + cancel 取消订阅）；新增 `demo_job` 长任务样板（分步 emit `job://progress`，收尾 `job://done`/`job://error`）与 `cancel_job`（JobRegistry 协作取消）；「最近项目」页加「测试连接」调试卡片（pong + 进度条 + 错误链路演示）；`cargo test` 13 项全绿（含各结构体序列化往返与 side/error 缺省测试）、`npm run build` 通过。偏离：`demo_job` 用 tauri async command + tokio sleep 实现（Cargo.toml 新增 tokio time feature）；手工 E2E（窗口内点按钮）尚未执行，留待 T0.3 后一并 `npx tauri dev` 验证 |
+| T0.3 配置与密钥管理（设置页） | ⬜ 未开始（**下一步**） | |
 | T1.1–T1.7（Phase 1 主链路 MVP） | ⬜ 未开始 | 导入→CUE 歌单→核对编辑→J 卡封面→导出 PDF |
 | T2.1–T2.5（Phase 2 扩展） | ⬜ 未开始 | 静音分轨 + LLM 三项辅助 |
 | T3.1–T3.4（Phase 3 收尾） | ⬜ 未开始 | 降级矩阵、性能、验收与发布 |
@@ -85,7 +85,7 @@ cd src-tauri && cargo check && cargo test   # 后端检查与测试
 
 - Tauri CLI 未全局安装，用 `npx tauri`（根 `package.json` 已含 `@tauri-apps/cli` devDependency）。
 - `tauri.conf.json` 的 `beforeDevCommand/beforeBuildCommand` 相对**项目根**（不是 `src-tauri/`）。
-- 仓库尚未 `git init`（首个 commit 前注意 WAV 已被 ignore）。
+- 仓库已 `git init` 并开始提交（WAV 已被 ignore，勿提交大音频）。
 - 需求文档第 6 节有 3 个「待确认事项」，其中 **J 卡尺寸规格清单** 会影响 T1.5，动工前需与用户确认（当前架构文档默认：正面 122×122mm + 脊 12mm + 背面 122×122mm + 3mm 出血）。
 
 ## 7. 验收素材

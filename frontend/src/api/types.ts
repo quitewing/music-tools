@@ -1,0 +1,188 @@
+/**
+ * 前后端共享类型（架构文档 §4，与 src-tauri/src/album/model.rs 同构）。
+ *
+ * 约定：Rust 侧统一 `#[serde(rename_all = "camelCase")]`，
+ * 字段名与本文件一一对应；可选字段对应 Rust `Option` + `skip_serializing_if`。
+ * 修改任何字段时必须两侧同步，并核对 model.rs 底部的契约测试。
+ */
+
+/** 曲目来源标记 */
+export type TrackSource = "cue" | "silence" | "llm" | "manual";
+
+export interface Track {
+  id: string;
+  /** 1 起始序号 */
+  index: number;
+  title: string;
+  /** 在整轨音频中的起始秒 */
+  startSec: number;
+  durationSec: number;
+  /** A/B 面分配（封面用） */
+  side?: "A" | "B";
+  source: TrackSource;
+}
+
+export interface AudioProbe {
+  path: string;
+  /** "wav" | "mp3" | ... */
+  format: string;
+  durationSec: number;
+  sampleRate: number;
+  channels: number;
+  ok: boolean;
+  /** ok=false 时的原因 */
+  error?: string;
+}
+
+export interface ImportResult {
+  folder: string;
+  /** 探测失败的音频也在列，ok=false */
+  audios: AudioProbe[];
+  cueFiles: string[];
+  /** 复制进项目 assets/ 后的路径 */
+  images: string[];
+  others: string[];
+}
+
+export interface SilenceParams {
+  /** 默认 -40 */
+  thresholdDb: number;
+  /** 默认 2 */
+  minSilenceSec: number;
+  /** 默认 1 */
+  chunkSec: number;
+}
+
+export interface TrackListResult {
+  tracks: Track[];
+  albumTitle?: string;
+  artist?: string;
+  totalDurationSec: number;
+  /** 如"末曲时长为推算值"、"时间轴重叠" */
+  warnings: string[];
+}
+
+/** 封面元素（按版面，尺寸单位 mm） */
+export type CoverElement =
+  | {
+      kind: "image";
+      src: string;
+      x: number;
+      y: number;
+      w: number;
+      h: number;
+      crop: { offsetX: number; offsetY: number; scale: number };
+    }
+  | {
+      kind: "text";
+      text: string;
+      x: number;
+      y: number;
+      fontFamily: string;
+      fontSizeMm: number;
+      color: string;
+      align: "left" | "center" | "right";
+      maxWidthMm: number;
+      autoWrap: boolean;
+    }
+  | { kind: "divider"; x: number; y: number; lengthMm: number; thicknessMm: number };
+
+export interface SizeMm {
+  width: number;
+  height: number;
+}
+
+export interface CoverFace {
+  wMm: number;
+  hMm: number;
+  elements: CoverElement[];
+}
+
+export interface CoverLayout {
+  template: "jcard" | "custom";
+  customSizeMm?: SizeMm;
+  /** 默认 3 */
+  bleedMm: number;
+  /** 出血/折线标记开关 */
+  showMarks: boolean;
+  faces: {
+    front: CoverFace;
+    back: CoverFace;
+    spine: CoverFace;
+  };
+}
+
+export interface ExportOptions {
+  format: "png" | "jpg" | "pdf";
+  /** 默认 300 */
+  dpi: number;
+  includeMarks: boolean;
+  outputPath: string;
+}
+
+export interface ExportResult {
+  path: string;
+  pixelWidth: number;
+  pixelHeight: number;
+  /** 如低分辨率源图警告 */
+  warnings: string[];
+}
+
+export interface AppConfig {
+  llm: { enabled: boolean; baseUrl: string; model: string; temperature: number };
+  defaults: { exportDpi: number; jpgQuality: number };
+}
+
+/** 静音检测进度（job://progress 中 kind="silence" 的载荷） */
+export interface SilenceProgress {
+  currentSec: number;
+  totalSec: number;
+  foundSplits: number;
+}
+
+/** 大模型流式 token 事件载荷 */
+export interface LlmTokenEvent {
+  requestId: string;
+  delta: string;
+}
+
+/* ---------- 以下为事件/样板载荷（架构文档 §5.2） ---------- */
+
+/** 结构化错误（跨 IPC 边界统一格式，message 为中文） */
+export interface BridgeError {
+  code: string;
+  message: string;
+  details?: unknown;
+}
+
+/** job://progress 载荷 */
+export interface JobProgressPayload {
+  jobId: string;
+  kind: string;
+  /** 0–1 */
+  progress: number;
+  message?: string;
+}
+
+/** job://done 载荷 */
+export interface JobDonePayload<T = unknown> {
+  jobId: string;
+  result: T;
+}
+
+/** job://error 载荷 */
+export interface JobErrorPayload {
+  jobId: string;
+  error: BridgeError;
+}
+
+/** 长任务样板命令的载荷/结果 */
+export interface DemoJobRequest {
+  steps: number;
+  failAtStep?: number;
+}
+
+export interface DemoJobResult {
+  jobId: string;
+  stepsDone: number;
+}
