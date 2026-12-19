@@ -52,7 +52,8 @@ pub fn run() {
             commands::list_recent_projects,
             commands::default_cover_layout,
             commands::custom_cover_layout,
-            commands::preview_cover
+            commands::preview_cover,
+            commands::build_cover_layout
         ])
         .plugin(tauri_plugin_dialog::init())
         .run(tauri::generate_context!())

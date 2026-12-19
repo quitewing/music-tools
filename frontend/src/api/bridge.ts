@@ -230,3 +230,22 @@ export function customCoverLayout(
 export function previewCover(layout: CoverLayout): Promise<string> {
   return invokeCmd<string>("preview_cover", { layout });
 }
+
+/* ---------- 封面布局生成（T1.6） ---------- */
+
+/** build_cover_layout 的返回：布局 + 写回 A/B 面后的歌单 */
+export interface BuildCoverLayoutResult {
+  layout: CoverLayout;
+  trackList: TrackListResult;
+}
+
+/** 由歌单（+ 可选封面图）生成初始封面布局（A/B 面按 ~22min/面拆分） */
+export function buildCoverLayout(
+  trackList: TrackListResult,
+  coverPath?: string,
+): Promise<BuildCoverLayoutResult> {
+  return invokeCmd<BuildCoverLayoutResult>("build_cover_layout", {
+    trackList,
+    coverPath: coverPath ?? null,
+  });
+}

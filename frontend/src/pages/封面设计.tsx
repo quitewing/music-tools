@@ -1,5 +1,517 @@
-import 占位页 from "../components/占位页";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import {
+  buildCoverLayout,
+  customCoverLayout,
+  defaultCoverLayout,
+  previewCover,
+  toBridgeError,
+} from "../api/bridge";
+import type { BridgeError, CoverElement, CoverLayout } from "../api/types";
+import { 使用项目 } from "../state/项目";
 
+type 版面 = "front" | "back" | "spine";
+
+const 版面名: Record<版面, string> = { front: "正面", back: "背面", spine: "脊背" };
+
+/** 不可变更新某个面的元素列表 */
+function 更新面元素(
+  layout: CoverLayout,
+  版面: 版面,
+  修改: (elements: CoverElement[]) => CoverElement[],
+): CoverLayout {
+  const faces = { ...layout.faces };
+  faces[版面] = { ...faces[版面], elements: 修改(faces[版面].elements) };
+  return { ...layout, faces };
+}
+
+/** 封面设计页（T1.6，参考原型 05）：三栏布局 + SVG 所见即所得预览 */
 export default function 封面设计() {
-  return <占位页 标题="封面设计" 说明="J 卡模板编排与所见即所得预览（T1.6 实现）" />;
+  const 导航 = useNavigate();
+  const { 项目, 更新歌单, 立即保存 } = 使用项目();
+  const [布局, 布局set] = useState<CoverLayout | null>(null);
+  const [svg, svgset] = useState<string>("");
+  const [当前版面, 当前版面set] = useState<版面>("front");
+  const [选中下标, 选中下标set] = useState<number | null>(null);
+  const [缩放, 缩放set] = useState(0.85);
+  const [显示标记, 显示标记set] = useState(true);
+  const [错误, 错误set] = useState<BridgeError | null>(null);
+  const [轨道不同步, 轨道不同步set] = useState(false);
+  const 防抖 = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const 上次歌单 = useRef<string | null>(null);
+
+  /** 布局变化 → 300ms 防抖重新预览 */
+  useEffect(() => {
+    if (!布局) return;
+    if (防抖.current) clearTimeout(防抖.current);
+    防抖.current = setTimeout(() => {
+      void previewCover(布局).then(svgset).catch((e) => 错误set(toBridgeError(e)));
+    }, 300);
+    return () => {
+      if (防抖.current) clearTimeout(防抖.current);
+    };
+  }, [布局]);
+
+  /** 进入页面：用歌单 + 封面图生成初始布局 */
+  const 初始化 = useCallback(async () => {
+    错误set(null);
+    try {
+      if (项目?.trackList) {
+        const cover = 项目.import.images.find((p) => /cover/i.test(p)) ?? 项目.import.images[0];
+        const { layout, trackList } = await buildCoverLayout(
+          项目.trackList,
+          项目.import.images.length > 0 ? cover : undefined,
+        );
+        布局set(layout);
+        // A/B 面写回歌单（曲目联动）
+        更新歌单(trackList);
+        上次歌单.current = JSON.stringify(trackList.tracks);
+      } else {
+        布局set(await defaultCoverLayout());
+      }
+    } catch (error) {
+      错误set(toBridgeError(error));
+    }
+  }, [项目, 更新歌单]);
+
+  useEffect(() => {
+    if (!布局 && 项目) void 初始化();
+  }, [布局, 项目, 初始化]);
+
+  /** 歌单在别的页面被改过 → 提示同步曲目文本 */
+  useEffect(() => {
+    if (!布局 || !项目?.trackList) return;
+    const 当前 = JSON.stringify(项目.trackList.tracks);
+    if (上次歌单.current && 上次歌单.current !== 当前) 轨道不同步set(true);
+  }, [项目?.trackList, 布局]);
+
+  const 元素列表 = 布局?.faces[当前版面].elements ?? [];
+  const 选中元素 = 选中下标 !== null ? 元素列表[选中下标] : undefined;
+
+  /** immutable 属性修改 */
+  const 改属性 = useCallback(
+    (patch: Partial<Extract<CoverElement, { kind: "text" }>> & Partial<Record<string, unknown>>) => {
+      if (!布局 || 选中下标 === null) return;
+      布局set(
+        更新面元素(布局, 当前版面, (elements) =>
+          elements.map((element, i) =>
+            i === 选中下标 ? ({ ...element, ...patch } as CoverElement) : element,
+          ),
+        ),
+      );
+    },
+    [布局, 当前版面, 选中下标],
+  );
+
+  const 改位置 = useCallback(
+    (x: number, y: number) => {
+      改属性({ x, y } as never);
+    },
+    [改属性],
+  );
+
+  const 添加文本 = useCallback(() => {
+    if (!布局) return;
+    const face = 布局.faces[当前版面];
+    布局set(
+      更新面元素(布局, 当前版面, (elements) => [
+        ...elements,
+        {
+          kind: "text",
+          text: "新文本（在右侧属性面板编辑）",
+          x: 10,
+          y: face.hMm / 2,
+          fontFamily: "Noto Sans SC",
+          fontSizeMm: 5,
+          color: "#111111",
+          align: "left",
+          maxWidthMm: face.wMm - 20,
+          autoWrap: true,
+        },
+      ]),
+    );
+    选中下标set(元素列表.length);
+  }, [布局, 当前版面, 元素列表.length]);
+
+  const 删除选中 = useCallback(() => {
+    if (!布局 || 选中下标 === null) return;
+    布局set(更新面元素(布局, 当前版面, (elements) => elements.filter((_, i) => i !== 选中下标)));
+    选中下标set(null);
+  }, [布局, 当前版面, 选中下标]);
+
+  const 切换标记 = useCallback(() => {
+    if (!布局) return;
+    布局set({ ...布局, showMarks: !布局.showMarks });
+    显示标记set(!布局.showMarks);
+  }, [布局]);
+
+  const 切自定义 = useCallback(async () => {
+    const 宽 = Number(window.prompt("正面宽度（mm）", "122"));
+    const 高 = Number(window.prompt("正面高度（mm）", "122"));
+    if (!Number.isFinite(宽) || !Number.isFinite(高) || 宽 <= 0 || 高 <= 0) return;
+    try {
+      布局set(await customCoverLayout(宽, 高));
+    } catch (error) {
+      错误set(toBridgeError(error));
+    }
+  }, []);
+
+  const 保存并返回 = useCallback(async () => {
+    if (项目 && 布局) {
+      // 布局纳入 project.json 持久化
+      使用项目.setState({ 项目: { ...项目, coverLayout: 布局 } });
+      await 立即保存();
+    }
+    导航("/歌单核对");
+  }, [项目, 布局, 立即保存, 导航]);
+
+  const 总宽mm = 布局
+    ? 布局.faces.back.wMm + 布局.faces.spine.wMm + 布局.faces.front.wMm + 布局.bleedMm * 2
+    : 0;
+  const 总高mm = 布局
+    ? Math.max(布局.faces.front.hMm, 布局.faces.back.hMm, 布局.faces.spine.hMm) + 布局.bleedMm * 2
+    : 0;
+
+  const 画布样式 = useMemo(() => {
+    // SVG 声明了物理 mm 尺寸，用 px/mm 放大缩小显示
+    const pxPerMm = 3.78 * 缩放;
+    return { width: 总宽mm * pxPerMm, height: 总高mm * pxPerMm };
+  }, [总宽mm, 总高mm, 缩放]);
+
+  return (
+    <div className="page">
+      <div className="page-head">
+        <div>
+          <h1>封面设计 · {布局?.template === "custom" ? "自定义尺寸" : "标准 J 卡"}</h1>
+          <div className="sub">预览即导出结果（同一份 SVG 渲染）</div>
+        </div>
+        <div className="row">
+          <button className="btn" onClick={() => 导航("/歌单核对")}>
+            ← 返回歌单
+          </button>
+          <button className="btn" disabled={!布局} onClick={() => void 初始化()}>
+            ↺ 重置布局
+          </button>
+          <button className="btn primary" onClick={() => void 保存并返回()}>
+            保存布局 →
+          </button>
+        </div>
+      </div>
+
+      {错误 && (
+        <div className="banner error" style={{ marginBottom: 14 }}>
+          [{错误.code}] {错误.message}
+        </div>
+      )}
+      {轨道不同步 && (
+        <div className="banner warn" style={{ marginBottom: 14 }}>
+          歌单已改动。
+          <button className="btn link" onClick={() => void 初始化()}>
+            同步曲目文本（重新生成布局）
+          </button>
+        </div>
+      )}
+
+      {!布局 && (
+        <div className="banner info">
+          {项目?.trackList ? "正在生成初始布局…" : "当前无项目歌单，显示默认 J 卡。请先到歌单核对页确认歌单。"}
+        </div>
+      )}
+
+      {布局 && (
+        <div className="grid side">
+          {/* 左栏：规格 + 版面 + 元素列表 */}
+          <div>
+            <div className="card" style={{ marginBottom: 12 }}>
+              <h2>封面规格</h2>
+              <div className="field">
+                <label>模板</label>
+                <div className="row wrap" style={{ gap: 8 }}>
+                  <button
+                    className={`btn sm${布局.template === "jcard" ? " primary" : ""}`}
+                    onClick={async () => 布局set(await defaultCoverLayout())}
+                  >
+                    标准 J 卡
+                  </button>
+                  <button className="btn sm" onClick={() => void 切自定义()}>
+                    自定义尺寸…
+                  </button>
+                </div>
+              </div>
+              <label className="radio-line">
+                <input
+                  type="checkbox"
+                  checked={显示标记}
+                  onChange={切换标记}
+                />
+                显示出血 / 折线标记
+              </label>
+            </div>
+
+            <div className="card" style={{ marginBottom: 12 }}>
+              <h2>版面</h2>
+              <div className="row wrap" style={{ gap: 8 }}>
+                {(["front", "back", "spine"] as 版面[]).map((面) => (
+                  <button
+                    key={面}
+                    className={`btn sm${当前版面 === 面 ? " primary" : ""}`}
+                    onClick={() => {
+                      当前版面set(面);
+                      选中下标set(null);
+                    }}
+                  >
+                    {版面名[面]}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="card">
+              <h2>元素（点击选中）</h2>
+              {元素列表.length === 0 && <div className="muted">此版面暂无元素</div>}
+              {元素列表.map((element, i) => (
+                <div
+                  key={i}
+                  className={`row${选中下标 === i ? " active" : ""}`}
+                  style={{
+                    padding: "6px 8px",
+                    borderRadius: 6,
+                    cursor: "pointer",
+                    background: 选中下标 === i ? "#eaf1fe" : undefined,
+                    marginBottom: 4,
+                  }}
+                  onClick={() => 选中下标set(i)}
+                >
+                  {元素图标(element)} {元素描述(element)}
+                </div>
+              ))}
+              <div className="row" style={{ marginTop: 8, gap: 8 }}>
+                <button className="btn sm" onClick={添加文本}>
+                  ＋ 添加文本
+                </button>
+                <button className="btn sm" disabled={选中下标 === null} onClick={删除选中}>
+                  删除选中
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* 中栏：画布 */}
+          <div className="card">
+            <div className="row" style={{ marginBottom: 10 }}>
+              <button className="btn sm" onClick={() => 缩放set((s) => Math.max(0.3, s - 0.1))}>
+                −
+              </button>
+              <span className="muted">{Math.round(缩放 * 100)}%</span>
+              <button className="btn sm" onClick={() => 缩放set((s) => Math.min(2, s + 0.1))}>
+                ＋
+              </button>
+              <span className="spacer" />
+              <span className="muted" style={{ fontSize: 12 }}>
+                画布 {总宽mm.toFixed(0)}×{总高mm.toFixed(0)} mm（含出血）
+              </span>
+            </div>
+            <div
+              style={{
+                overflow: "auto",
+                maxHeight: "70vh",
+                background: "#f3f4f6",
+                borderRadius: 8,
+                padding: 16,
+              }}
+            >
+              <div
+                style={画布样式}
+                dangerouslySetInnerHTML={{ __html: svg }}
+              />
+            </div>
+            <div className="muted" style={{ marginTop: 8, fontSize: 12 }}>
+              属性面板修改即时生效（300ms 内刷新预览）；预览与导出共用同一 SVG 编译器。
+            </div>
+          </div>
+
+          {/* 右栏：属性面板 */}
+          <div className="card">
+            <h2>
+              元素属性 · {选中元素 ? 元素类型名(选中元素) : "未选中"}
+            </h2>
+            {!选中元素 && (
+              <div className="muted">在左侧元素列表或画布中选择元素后编辑属性。</div>
+            )}
+            {选中元素 && "text" in 选中元素 && (
+              <>
+                <div className="field">
+                  <label>文本内容</label>
+                  <textarea
+                    className="input"
+                    rows={4}
+                    value={(选中元素 as Extract<CoverElement, { kind: "text" }>).text}
+                    onChange={(event) => 改属性({ text: event.target.value } as never)}
+                  />
+                </div>
+                <div className="field">
+                  <label>位置 X / Y（mm）</label>
+                  <div className="row">
+                    <input
+                      className="input sm"
+                      type="number"
+                      value={(选中元素 as { x: number }).x}
+                      onChange={(event) => 改位置(Number(event.target.value), (选中元素 as { y: number }).y)}
+                    />
+                    <input
+                      className="input sm"
+                      type="number"
+                      value={(选中元素 as { y: number }).y}
+                      onChange={(event) => 改位置((选中元素 as { x: number }).x, Number(event.target.value))}
+                    />
+                  </div>
+                </div>
+                {"fontSizeMm" in 选中元素 && (
+                  <div className="field">
+                    <label>字号（mm）</label>
+                    <input
+                      className="input sm"
+                      type="number"
+                      step={0.5}
+                      value={(选中元素 as Extract<CoverElement, { kind: "text" }>).fontSizeMm}
+                      onChange={(event) => 改属性({ fontSizeMm: Number(event.target.value) } as never)}
+                    />
+                  </div>
+                )}
+                {"align" in 选中元素 && (
+                  <div className="field">
+                    <label>对齐</label>
+                    <select
+                      className="input sm"
+                      value={(选中元素 as Extract<CoverElement, { kind: "text" }>).align}
+                      onChange={(event) =>
+                        改属性({ align: event.target.value } as never)
+                      }
+                    >
+                      <option value="left">左对齐</option>
+                      <option value="center">居中</option>
+                      <option value="right">右对齐</option>
+                    </select>
+                  </div>
+                )}
+              </>
+            )}
+            {选中元素 && "kind" in 选中元素 && 选中元素.kind === "image" && (
+              <>
+                <div className="field">
+                  <label>位置 X / Y（mm）</label>
+                  <div className="row">
+                    <input
+                      className="input sm"
+                      type="number"
+                      value={选中元素.x}
+                      onChange={(event) => 改属性({ x: Number(event.target.value) } as never)}
+                    />
+                    <input
+                      className="input sm"
+                      type="number"
+                      value={选中元素.y}
+                      onChange={(event) => 改属性({ y: Number(event.target.value) } as never)}
+                    />
+                  </div>
+                </div>
+                <div className="field">
+                  <label>宽 × 高（mm）</label>
+                  <div className="row">
+                    <input
+                      className="input sm"
+                      type="number"
+                      value={选中元素.w}
+                      onChange={(event) => 改属性({ w: Number(event.target.value) } as never)}
+                    />
+                    <input
+                      className="input sm"
+                      type="number"
+                      value={选中元素.h}
+                      onChange={(event) => 改属性({ h: Number(event.target.value) } as never)}
+                    />
+                  </div>
+                </div>
+                <div className="field">
+                  <label>缩放（crop.scale）</label>
+                  <input
+                    className="input sm"
+                    type="number"
+                    step={0.05}
+                    value={选中元素.crop.scale}
+                    onChange={(event) =>
+                      改属性({
+                        crop: { ...选中元素.crop, scale: Number(event.target.value) },
+                      } as never)
+                    }
+                  />
+                </div>
+                <div className="field">
+                  <label>源图</label>
+                  <div className="muted mono" style={{ fontSize: 12 }}>
+                    {选中元素.src.split("/").pop()}
+                  </div>
+                </div>
+              </>
+            )}
+            {选中元素 && "kind" in 选中元素 && 选中元素.kind === "divider" && (
+              <div className="field">
+                <label>长度 / 粗细（mm）</label>
+                <div className="row">
+                  <input
+                    className="input sm"
+                    type="number"
+                    value={选中元素.lengthMm}
+                    onChange={(event) => 改属性({ lengthMm: Number(event.target.value) } as never)}
+                  />
+                  <input
+                    className="input sm"
+                    type="number"
+                    step={0.1}
+                    value={选中元素.thicknessMm}
+                    onChange={(event) =>
+                      改属性({ thicknessMm: Number(event.target.value) } as never)
+                    }
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function 元素图标(element: CoverElement): string {
+  switch (element.kind) {
+    case "image":
+      return "🖼";
+    case "text":
+      return "🅰";
+    default:
+      return "➖";
+  }
+}
+
+function 元素描述(element: CoverElement): string {
+  switch (element.kind) {
+    case "image":
+      return `封面图 ${element.src.split("/").pop() ?? ""}`;
+    case "text":
+      return element.text.split("\n")[0].slice(0, 18) || "（空文本）";
+    default:
+      return "分割线";
+  }
+}
+
+function 元素类型名(element: CoverElement): string {
+  switch (element.kind) {
+    case "image":
+      return "封面图";
+    case "text":
+      return "文本";
+    default:
+      return "分割线";
+  }
 }

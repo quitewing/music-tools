@@ -49,6 +49,30 @@ pub fn preview_cover(layout: crate::album::model::CoverLayout) -> Result<String,
     Ok(crate::cover::svg::layout_to_svg(&layout))
 }
 
+/// build_cover_layout 的返回包装。
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BuildCoverLayoutResult {
+    pub layout: crate::album::model::CoverLayout,
+    pub track_list: crate::album::model::TrackListResult,
+}
+
+/// 由歌单（+ 可选封面图路径）生成初始封面布局，并写回 A/B 面拆分。
+#[tauri::command]
+pub fn build_cover_layout(
+    track_list: crate::album::model::TrackListResult,
+    cover_path: Option<String>,
+) -> Result<BuildCoverLayoutResult, BridgeError> {
+    let (layout, updated) = crate::cover::layout::layout_from_track_list(
+        &track_list,
+        cover_path.as_deref().map(std::path::Path::new),
+    );
+    Ok(BuildCoverLayoutResult {
+        layout,
+        track_list: updated,
+    })
+}
+
 /// 保存项目（原子写 + .bak 轮转 + 更新最近项目索引）。
 #[tauri::command]
 pub async fn save_project(

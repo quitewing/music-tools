@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { parseCue, toBridgeError } from "../api/bridge";
 import type { BridgeError, Track, TrackListResult, TrackSource } from "../api/types";
 import { 格式化分秒, 格式化时长 } from "../utils/时间";
@@ -17,6 +18,7 @@ function 重编号(tracks: Track[]): Track[] {
 
 /** 歌单核对页（T1.4 可编辑，参考原型 03） */
 export default function 歌单核对() {
+  const 导航 = useNavigate();
   const { 项目, 保存状态, 错误, 警告, 从导入初始化, 更新歌单, 清除错误 } = 使用项目();
   const [解析错误, 解析错误set] = useState<BridgeError | null>(null);
   const [忙碌, 忙碌set] = useState(false);
@@ -165,6 +167,13 @@ export default function 歌单核对() {
             {保存状态 === "saved" && "✓ 已自动保存"}
             {保存状态 === "error" && "保存失败"}
           </span>
+          <button
+            className="btn primary"
+            disabled={!歌单 || 曲目.length === 0}
+            onClick={() => 导航("/封面设计")}
+          >
+            确认歌单，去设计封面 →
+          </button>
         </div>
       </div>
 

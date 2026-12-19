@@ -66,7 +66,7 @@ cd src-tauri && cargo check && cargo test   # 后端检查与测试
 
 ## 6. 当前进度（截至 2026-12-19）
 
-**Phase 1 进行中：T1.1–T1.5 已完成，下一个任务是 T1.6。**
+**Phase 1 进行中：T1.1–T1.6 已完成，下一个任务是 T1.7。**
 
 > **强制规则：每完成 `docs/开发计划.md` 中指定的一个任务（T 编号），必须立即更新本表的对应行**——状态改为 ✅ 并标注完成日期，备注里写清关键实现点、验证结果与任何偏离计划之处；同时更新表格上方的「当前进度」一句话摘要。未完成的任务不要改动状态。此规则优先于一切，任何会话完成任务后都要执行。
 
@@ -80,7 +80,8 @@ cd src-tauri && cargo check && cargo test   # 后端检查与测试
 | T1.3 CUE 接入与歌单只读展示 | ✅ 已完成（2026-12-19） | 导入页「下一步」写入共享状态并跳转歌单核对页；新建 `frontend/src/state/项目.ts`（极简发布订阅 store，T1.4 迁 Zustand）、`frontend/src/utils/时间.ts`（格式化分秒/时长）；`歌单核对.tsx` 只读态按原型 03：专辑信息条、曲目表（序号/曲名/起始/时长/来源徽标）、统计条、警告区、重新解析按钮、解析失败中文提示与无 CUE 引导；前端测试落地：`时间.test.ts` 5 用例（node:test + tsx，`npm test` 运行），tsconfig exclude 测试文件，新增 devDeps tsx/@types/node；`cargo test` 40 项、`npm run build`、`npm test` 全绿。偏离：开发计划"总时长 54:20"为旧素材口径，实际显示 45:26（≈2726s，见已知事实备注）；组件渲染测试（10 行断言）未引入 React 测试框架，以数据层测试覆盖，留待后续如引入 Vitest 补 |
 | T1.4 歌单编辑与项目持久化 | ✅ 已完成（2026-12-19） | `album/persist.rs` 落地完整 `AlbumState`（导入+歌单+CUE/音频路径+封面布局占位）、save（原子写 + `project.bak.json` 轮转）、load（主文件损坏回退备份 + 中文警告）、最近项目索引 `recent.json`（去重、updatedAt 降序、上限 10）；`album/mod.rs` 新增 `validate_tracks`（重叠/回退/空歌单/末曲零时长，5 项单测）；commands 新增 `save_project/load_project/list_recent_projects`（spawn_blocking）；前端引入 **Zustand**：`state/项目.ts` 重写为 store（AlbumState + 500ms 防抖自动保存 + 保存状态/错误可见），`歌单核对.tsx` 升级可编辑（曲名内联编辑、A/B 面下拉、上/下移、删除二次确认、手动添加、统计与校验实时更新、自动保存指示），`最近项目.tsx` 实现列表（相对时间、打开跳转），`导入.tsx` 改用 store；`types.ts/bridge.ts` 增 AlbumState/LoadedProject/RecentEntry 与三个 API；`cargo test` 49 项、`npm test` 7 项（含防抖合并逻辑）、`npm run build` 全绿。偏离：防抖测试验证的是抽离的纯逻辑副本（Node 下无法加载 Tauri IPC 模块），store 本体链路留待手工 E2E；导入时 projectId 仍为前端临时 id（`import-<ts>`），T1.5 起如需打通"导入即建项目"可改为 importer 返回真实 id |
 | T1.5 封面布局模型与 J 卡 SVG 生成 | ✅ 已完成（2026-12-19） | J 卡规格已确认（2026-12-19 用户决定：默认正 122×122 + 脊 12 + 背 122×122 + 出血 3mm，且支持自定义尺寸）。`cover/templates.rs` 集中模板常量 + `default_jcard_layout`/`custom_layout`；`cover/svg.rs` 编译器：mm→px（96/25.4）换算、背面\|脊\|正面横排、折线/出血虚线开关、文本自动换行（CJK 全宽/拉丁 0.55 宽估算）与对齐、图片 clipPath 裁剪、XML 全转义；`cover/layout.rs` 歌单→背面曲目列表工具；`cover/raster.rs` `validate_svg`（resvg 0.45 解析校验）；commands 新增 `default_cover_layout/custom_cover_layout/preview_cover`，bridge 同步；`cargo test` 64 项全绿（快照断言版面尺寸/三面/折线开关差异/`&<>`转义/custom 尺寸生效/resvg 可解析）；手工验证：`examples/svgdump.rs` 输出 /tmp/jcard-preview.{svg,png}，PNG 肉眼确认三段式布局与折线正确。**已知限制**：resvg 默认无字体文件，中文暂不显示于光栅化结果（SVG 文本正确，快照测试锁定）；字体嵌入按计划在 T1.7（fontdb）解决 |
-| T1.6–T1.7（Phase 1 主链路 MVP 余下） | ⬜ 未开始（**下一步**） | 封面设计页→导出 PDF |
+| T1.6 封面设计页 | ✅ 已完成（2026-12-19） | `cover/layout.rs` 新增 `layout_from_track_list`：按 ~22min/面拆 A/B（首曲必入 A）、写回 side 字段、生成正面（封面图+标题+歌手+A 面曲目）/背面（B 面曲目）/脊（专辑名·歌手）元素，4 项新单测；commands 新增 `build_cover_layout`（返回布局+更新后歌单）；`封面设计.tsx` 按原型 05 三栏实现：左（规格切换[标准 J 卡/自定义尺寸]/标记开关/版面 tab/元素列表/添加删除）、中（缩放画布 + `dangerouslySetInnerHTML` 内联 SVG，300ms 防抖 `preview_cover`）、右（文本/图片/分割线属性面板，immutable 更新）；布局经 `coverLayout` 字段纳入 project.json（保存布局按钮 → 立即保存）；歌单改动后显示"同步曲目文本"提示；歌单核对页接通「确认歌单，去设计封面 →」入口；`cargo test` 67 项、`npm test` 9 项（新增 immutable 更新 2 项）、`npm run build` 全绿。偏离：画布元素拖拽未实现（原型提到拖动，本期以属性面板 X/Y 数值编辑替代，拖拽留待 Phase 3 优化）；"改属性→preview 载荷含新值"以 300ms 防抖 + 同一 SVG 编译器保证同源，无独立接口测试（纯前端） |
+| T1.7（Phase 1 收尾） | ⬜ 未开始（**下一步**） | 光栅化与导出闭环（PNG/JPG/PDF + 导出页） |
 | T2.1–T2.5（Phase 2 扩展） | ⬜ 未开始 | 静音分轨 + LLM 三项辅助 |
 | T3.1–T3.4（Phase 3 收尾） | ⬜ 未开始 | 降级矩阵、性能、验收与发布 |
 

@@ -44,3 +44,69 @@ test("间隔超过延迟的编辑分别保存", async () => {
   await 防抖.等待();
   assert.equal(防抖.次数(), 2);
 });
+
+/* ---------- T1.6：封面布局 immutable 更新逻辑（与封面设计页同构的纯函数） ---------- */
+
+import type { CoverElement, CoverLayout } from "../api/types";
+
+function 更新面元素(
+  layout: CoverLayout,
+  版面: "front" | "back" | "spine",
+  修改: (elements: CoverElement[]) => CoverElement[],
+): CoverLayout {
+  const faces = { ...layout.faces };
+  faces[版面] = { ...faces[版面], elements: 修改(faces[版面].elements) };
+  return { ...layout, faces };
+}
+
+const 样例布局 = (): CoverLayout => ({
+  template: "jcard",
+  bleedMm: 3,
+  showMarks: true,
+  faces: {
+    front: {
+      wMm: 122,
+      hMm: 122,
+      elements: [
+        {
+          kind: "text",
+          text: "原标题",
+          x: 61,
+          y: 108,
+          fontFamily: "Noto Sans SC",
+          fontSizeMm: 8,
+          color: "#111111",
+          align: "center",
+          maxWidthMm: 110,
+          autoWrap: true,
+        },
+      ],
+    },
+    back: { wMm: 122, hMm: 122, elements: [] },
+    spine: { wMm: 12, hMm: 122, elements: [] },
+  },
+});
+
+test("改属性：immutable 更新且不影响原布局与其他面", () => {
+  const 原 = 样例布局();
+  const 新 = 更新面元素(原, "front", (elements) =>
+    elements.map((element, i) =>
+      i === 0 && element.kind === "text" ? { ...element, text: "新标题" } : element,
+    ),
+  );
+  // 原布局未被修改
+  const 原文本 = 原.faces.front.elements[0];
+  assert.equal(原文本.kind === "text" && 原文本.text, "原标题");
+  // 新布局生效
+  const 新文本 = 新.faces.front.elements[0];
+  assert.equal(新文本.kind === "text" && 新文本.text, "新标题");
+  // 其他面引用不变（共享）
+  assert.equal(新.faces.back, 原.faces.back);
+});
+
+test("删除/添加元素：返回新数组", () => {
+  const 原 = 样例布局();
+  const 删除后 = 更新面元素(原, "front", (elements) => elements.filter(() => false));
+  assert.equal(删除后.faces.front.elements.length, 0);
+  assert.equal(原.faces.front.elements.length, 1);
+});
