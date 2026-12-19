@@ -131,3 +131,123 @@ export function 收集勾选项(条目: 建议条目[]): Map<string, string> {
   }
   return 映射;
 }
+
+/* ---------- T2.5 设计建议（A/B 面拆分 + 书脊文案） ---------- */
+
+/** 一条设计建议（弹窗中逐条勾选）。 */
+export interface 设计建议条目 {
+  id: "sides" | "spine";
+  /** 建议标题（弹窗加粗显示） */
+  标题: string;
+  /** 建议说明（模型返回内容的可读化摘要） */
+  说明: string;
+  /** 是否勾选（默认勾选） */
+  勾选: boolean;
+  /** 是否有可应用的变化（无变化时禁用勾选） */
+  有变化: boolean;
+}
+
+/** sides-split 响应解析结果。 */
+export interface 拆分解析结果 {
+  /** 曲目 index → "A"/"B" 映射 */
+  映射: Map<number, "A" | "B">;
+  /** 与当前归属不同的条目数 */
+  变化数: number;
+  /** 模型未覆盖的曲目数 */
+  未覆盖数: number;
+}
+
+/**
+ * 解析 sides-split 响应（{"sides": {"1": "A", ...}}，键为 1 起始序号字符串）。
+ * 容错：非 "A"/"B" 的值与非法键忽略；返回 null 表示无法解析。
+ */
+export function 解析拆分响应(响应: string): 拆分解析结果 | null {
+  const 值 = 解析建议json(响应);
+  if (值 === null || typeof 值 !== "object") return null;
+  const sides = (值 as { sides?: unknown }).sides;
+  if (sides === null || typeof sides !== "object" || Array.isArray(sides)) return null;
+  const 映射 = new Map<number, "A" | "B">();
+  for (const [键, 值项] of Object.entries(sides as Record<string, unknown>)) {
+    const 序号 = Number(键);
+    if (!Number.isInteger(序号) || 序号 < 1) continue;
+    if (值项 !== "A" && 值项 !== "B") continue;
+    映射.set(序号, 值项);
+  }
+  if (映射.size === 0) return null;
+  return { 映射, 变化数: 0, 未覆盖数: 0 };
+}
+
+/**
+ * 对比拆分建议与当前归属，统计变化数与未覆盖数。
+ * `当前归属` 为 index → "A"/"B"（缺省视为 "B" 之外的"未定"，不计变化）。
+ */
+export function 拆分差异(
+  解析: 拆分解析结果,
+  曲目: { index: number; side?: "A" | "B" }[],
+): { 变化数: number; 未覆盖数: number } {
+  let 变化数 = 0;
+  let 未覆盖数 = 0;
+  for (const 曲目项 of 曲目) {
+    const 建议 = 解析.映射.get(曲目项.index);
+    if (建议 === undefined) {
+      未覆盖数++;
+      continue;
+    }
+    if (曲目项.side !== undefined && 曲目项.side !== 建议) 变化数++;
+  }
+  return { 变化数, 未覆盖数 };
+}
+
+/** 解析 cover-advise 响应（{"spineText": "..."}）；失败返回 null。 */
+export function 解析书脊响应(响应: string): string | null {
+  const 值 = 解析建议json(响应);
+  if (值 === null || typeof 值 !== "object") return null;
+  const text = (值 as { spineText?: unknown }).spineText;
+  if (typeof text !== "string" || text.trim() === "") return null;
+  return text.trim();
+}
+
+/**
+ * 把模型响应转为设计建议条目列表。
+ * - sides 解析成功且有变化 → 一条默认勾选的建议；
+ * - spineText 非空且与当前书脊文案不同 → 一条默认勾选的建议；
+ * - 两者都无 → 返回空数组（调用方提示"模型未给出可用建议"）。
+ */
+export function 设计响应转条目(
+  响应: string,
+  当前: {
+    曲目: { index: number; title: string; side?: "A" | "B" }[];
+    当前书脊文案: string;
+  },
+): { 条目: 设计建议条目[] } | { 错误: string } {
+  const 条目: 设计建议条目[] = [];
+  const 拆分 = 解析拆分响应(响应);
+  if (拆分) {
+    const { 变化数, 未覆盖数 } = 拆分差异(拆分, 当前.曲目);
+    if (变化数 > 0) {
+      const a数 = [...拆分.映射.values()].filter((s) => s === "A").length;
+      const b数 = [...拆分.映射.values()].filter((s) => s === "B").length;
+      条目.push({
+        id: "sides",
+        标题: "A/B 面拆分",
+        说明: `建议拆分为 A 面 ${a数} 首 + B 面 ${b数} 首（与当前归属有 ${变化数} 处不同${未覆盖数 > 0 ? `；${未覆盖数} 首未覆盖，保留原归属` : ""}）`,
+        勾选: true,
+        有变化: true,
+      });
+    }
+  }
+  const 书脊 = 解析书脊响应(响应);
+  if (书脊 && 书脊 !== 当前.当前书脊文案) {
+    条目.push({
+      id: "spine",
+      标题: "书脊文案",
+      说明: `竖排「${书脊}」（当前：${当前.当前书脊文案 || "（空）"}）`,
+      勾选: true,
+      有变化: true,
+    });
+  }
+  if (条目.length === 0) {
+    return { 错误: "模型未给出可应用的设计建议（拆分与书脊文案均无变化或无法解析）" };
+  }
+  return { 条目 };
+}

@@ -11,6 +11,10 @@ import {
   推断响应转建议,
   清理响应转建议,
   收集勾选项,
+  解析拆分响应,
+  拆分差异,
+  解析书脊响应,
+  设计响应转条目,
 } from "./llm建议";
 
 /* ---------- JSON 解析 ---------- */
@@ -102,4 +106,91 @@ test("收集勾选项：仅勾选且非空的条目入映射", () => {
   ]);
   assert.equal(映射.size, 1);
   assert.equal(映射.get("a"), "新");
+});
+
+/* ---------- T2.5 设计建议 ---------- */
+
+test("解析拆分响应：合法映射", () => {
+  const 结果 = 解析拆分响应('{"sides": {"1": "A", "2": "B", "3": "A"}}');
+  assert.ok(结果);
+  assert.equal(结果!.映射.size, 3);
+  assert.equal(结果!.映射.get(2), "B");
+});
+
+test("解析拆分响应：围栏与夹杂文字", () => {
+  const 结果 = 解析拆分响应('好的，建议如下：\n```json\n{"sides": {"1": "A"}}\n```');
+  assert.ok(结果);
+  assert.equal(结果!.映射.get(1), "A");
+});
+
+test("解析拆分响应：非法值与非法键被忽略", () => {
+  const 结果 = 解析拆分响应('{"sides": {"1": "C", "0": "A", "x": "A", "2": "B"}}');
+  assert.ok(结果);
+  assert.equal(结果!.映射.size, 1);
+  assert.equal(结果!.映射.get(2), "B");
+});
+
+test("解析拆分响应：无有效条目或非法结构返回 null", () => {
+  assert.equal(解析拆分响应('{"sides": {}}'), null);
+  assert.equal(解析拆分响应('{"foo": 1}'), null);
+  assert.equal(解析拆分响应("不是 JSON"), null);
+});
+
+test("拆分差异：统计变化与未覆盖", () => {
+  const 解析 = 解析拆分响应('{"sides": {"1": "B", "2": "A", "3": "B"}}')!;
+  const { 变化数, 未覆盖数 } = 拆分差异(解析, [
+    { index: 1, side: "A" },
+    { index: 2, side: "A" },
+    { index: 4, side: "B" },
+  ]);
+  assert.equal(变化数, 1);
+  assert.equal(未覆盖数, 1);
+});
+
+test("解析书脊响应：提取 spineText 并去空白", () => {
+  assert.equal(解析书脊响应('{"spineText": " 梦开始的地方 · 童安格 "}'), "梦开始的地方 · 童安格");
+  assert.equal(解析书脊响应('{"spineText": ""}'), null);
+  assert.equal(解析书脊响应('"字符串"'), null);
+});
+
+test("设计响应转条目：有变化时生成两条默认勾选建议", () => {
+  const 结果 = 设计响应转条目(
+    '{"sides": {"1": "B", "2": "A"}, "spineText": "新文案 · 歌手"}',
+    {
+      曲目: [
+        { index: 1, title: "甲", side: "A" },
+        { index: 2, title: "乙", side: "B" },
+      ],
+      当前书脊文案: "旧文案 · 歌手",
+    },
+  );
+  assert.ok("条目" in 结果);
+  assert.equal(结果.条目.length, 2);
+  assert.ok(结果.条目.every((项) => 项.勾选));
+  assert.equal(结果.条目[0].id, "sides");
+  assert.equal(结果.条目[1].id, "spine");
+});
+
+test("设计响应转条目：与当前无变化时返回错误", () => {
+  const 结果 = 设计响应转条目(
+    '{"sides": {"1": "A"}, "spineText": "旧文案 · 歌手"}',
+    {
+      曲目: [{ index: 1, title: "甲", side: "A" }],
+      当前书脊文案: "旧文案 · 歌手",
+    },
+  );
+  assert.ok("错误" in 结果);
+});
+
+test("设计响应转条目：部分覆盖时说明文字含未覆盖数", () => {
+  const 结果 = 设计响应转条目('{"sides": {"1": "B", "9": "A"}}', {
+    曲目: [
+      { index: 1, title: "甲", side: "A" },
+      { index: 2, title: "乙", side: "A" },
+    ],
+    当前书脊文案: "",
+  });
+  assert.ok("条目" in 结果);
+  const sides = 结果.条目.find((项) => 项.id === "sides");
+  assert.ok(sides?.说明.includes("1 首未覆盖"));
 });

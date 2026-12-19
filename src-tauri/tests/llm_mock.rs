@@ -160,3 +160,66 @@ async fn 推断场景_mock返回十曲名_json可解析() {
     assert_eq!(解析[0], "梦开始的地方");
     assert_eq!(解析[9], "我有多想你");
 }
+
+#[tokio::test]
+async fn 拆分场景_mock返回sides映射_可应用为side字段() {
+    // T2.5：sides-split 的 SSE 分片响应 → 解析 → cover::advise 应用链路。
+    let 响应体 = r#"{"sides": {"1": "A", "2": "A", "3": "A", "4": "A", "5": "A", "6": "B", "7": "B", "8": "B", "9": "B", "10": "B"}}"#;
+    let mut sse = String::new();
+    for 片段 in 响应体.as_bytes().chunks(20) {
+        let 片段 = String::from_utf8_lossy(片段).to_string();
+        sse.push_str(&format!(
+            "data: {{\"choices\":[{{\"delta\":{{\"content\":{}}}}}]}}\n\n",
+            serde_json::to_string(&片段).unwrap()
+        ));
+    }
+    sse.push_str("data: [DONE]\n\n");
+    let (base, _) = 启动mock(vec![("HTTP/1.1 200 OK", Box::leak(sse.into_boxed_str()))]);
+    let 请求 = ChatRequest {
+        model: "mock-model".into(),
+        messages: vec![ChatMessage::user("拆分")],
+        temperature: 0.2,
+        web_search: false,
+    };
+    let 输出 = chat_stream(&base, "sk-test", &请求, |_| {}).await.expect("应成功");
+
+    use tape_album_assistant_lib::album::model::{Track, TrackSource, TrackListResult};
+    let tracks: Vec<Track> = (1..=10)
+        .map(|i| Track {
+            id: format!("t{i}"),
+            index: i,
+            title: format!("曲目{i}"),
+            start_sec: 0.0,
+            duration_sec: 200.0,
+            side: Some("A".into()),
+            source: TrackSource::Silence,
+        })
+        .collect();
+    let track_list = TrackListResult {
+        tracks,
+        album_title: Some("测试专辑".into()),
+        artist: Some("测试歌手".into()),
+        total_duration_sec: 2000.0,
+        warnings: vec![],
+        silence: None,
+    };
+    let (layout, _) = tape_album_assistant_lib::cover::layout::layout_from_track_list(&track_list, None);
+
+    let 值: serde_json::Value = serde_json::from_str(输出.trim()).expect("JSON 应可解析");
+    let (map, warnings) =
+        tape_album_assistant_lib::cover::advise::parse_side_map(&值, &track_list.tracks).expect("应可解析");
+    assert!(warnings.is_empty(), "全覆盖时不应有缺漏警告：{warnings:?}");
+    assert_eq!(map.len(), 10);
+    let (新布局, 新歌单, _) =
+        tape_album_assistant_lib::cover::advise::apply_side_map(&layout, &track_list, &map);
+    let b数 = 新歌单.tracks.iter().filter(|t| t.side.as_deref() == Some("B")).count();
+    assert_eq!(b数, 5, "应用后 B 面应有 5 首");
+    // 内折页文本已按新拆分刷新（A 段不含第 6 曲）。
+    use tape_album_assistant_lib::album::model::CoverElement;
+    let texts: Vec<&str> = 新布局.faces.back.elements.iter().filter_map(|e| match e {
+        CoverElement::Text { text, .. } => Some(text.as_str()),
+        _ => None,
+    }).collect();
+    assert!(!texts[0].contains("曲目6"));
+    assert!(texts[1].contains("曲目6"));
+}

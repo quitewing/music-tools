@@ -21,12 +21,14 @@ interface 项目Store {
 
   /** 导入完成后初始化项目（id 由后端 index 决定，这里先用临时 id，保存时以后端为准） */
   从导入初始化: (导入: ImportResult, 歌单: TrackListResult | null, cuePath: string | null, audioPath: string | null) => void;
-  /** 从最近项目打开 */
+  /** 从我的项目打开 */
   打开项目: (projectId: string) => Promise<void>;
   /** 更新歌单（触发防抖自动保存） */
   更新歌单: (歌单: TrackListResult) => void;
   /** 立即保存（如页面卸载前） */
   立即保存: () => Promise<void>;
+  /** 清空当前项目（项目被删除后调用，避免后续保存把已删目录写回来） */
+  清除项目: () => void;
   清除错误: () => void;
 }
 
@@ -90,6 +92,14 @@ export const 使用项目 = create<项目Store>((set, get) => ({
     } catch (error) {
       set({ 保存状态: "error", 错误: toBridgeError(error) });
     }
+  },
+
+  清除项目: () => {
+    if (防抖定时器) {
+      clearTimeout(防抖定时器);
+      防抖定时器 = null;
+    }
+    set({ 项目: null, 保存状态: "idle", 错误: null, 警告: null });
   },
 
   清除错误: () => set({ 错误: null, 警告: null }),

@@ -185,7 +185,7 @@ pub fn layout_from_track_list(
 }
 
 /// 按累计时长拆分 A/B 面：A 面累计到 ~22min 为止（至少 1 首归 A）。
-fn split_sides(track_list: &TrackListResult) -> (Vec<String>, Vec<String>) {
+pub fn split_sides(track_list: &TrackListResult) -> (Vec<String>, Vec<String>) {
     let target = MINUTES_PER_SIDE * 60.0;
     let mut a = vec![];
     let mut b = vec![];
@@ -203,7 +203,7 @@ fn split_sides(track_list: &TrackListResult) -> (Vec<String>, Vec<String>) {
 }
 
 /// 单面曲目文本："SIDE A" 标题 + "1. 曲名" 每首一行（编号在面内从 1 起，曲名做杂质清理）。
-fn side_text(side: &[String], _track_list: &TrackListResult, label: &str, _cleaned: &TrackListResult) -> String {
+pub fn side_text(side: &[String], _track_list: &TrackListResult, label: &str, _cleaned: &TrackListResult) -> String {
     let header = format!("SIDE {label}\n");
     let body = side
         .iter()
@@ -320,7 +320,7 @@ pub fn resize_layout(
 }
 
 /// 逐字竖排：每个字符独占一行（书脊文字用，配合 auto_wrap=false）。
-fn vertical_text(text: &str) -> String {
+pub fn vertical_text(text: &str) -> String {
     text.chars()
         .map(|ch| ch.to_string())
         .collect::<Vec<_>>()
@@ -329,7 +329,7 @@ fn vertical_text(text: &str) -> String {
 
 /// 估算文本在给定宽度下的"视觉行数"（CJK 按字宽、拉丁按 0.55 字宽，
 /// 与 svg.rs 的换行估算同口径），用于窄面排版的高度预算。
-fn visual_lines(text: &str, max_width_mm: f64, font_size_mm: f64) -> f64 {
+pub fn visual_lines(text: &str, max_width_mm: f64, font_size_mm: f64) -> f64 {
     if max_width_mm <= 0.0 {
         return text.lines().count() as f64;
     }

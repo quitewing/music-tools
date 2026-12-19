@@ -57,29 +57,43 @@ pub fn track_clean(原始曲名: &[String]) -> Vec<ChatMessage> {
     ]
 }
 
-/// 渲染 cover-advise 场景消息（T2.5 使用）。
-pub fn cover_advise(专辑信息: &serde_json::Value, 封面宽高: (u32, u32), 规格: &str) -> Vec<ChatMessage> {
-    let 系统 = r#"你是一个磁带封面排版顾问。根据专辑信息与封面图规格，给出 J 卡封面布局建议。
-只输出 JSON：{"front": {...}, "spine": "...", "back": {...}}，不要解释文字。"#;
-    let 数据 = json!({
-        "album": 专辑信息,
-        "coverSize": [封面宽高.0, 封面宽高.1],
-        "template": 规格,
-    });
-    vec![
-        ChatMessage::system(系统),
-        ChatMessage::user(format!("请给出布局建议：{数据}")),
-    ]
-}
-
-/// 渲染 sides-split 场景消息（T2.5 使用）。
+/// 渲染 sides-split 场景消息（T2.5）：输入曲目（序号/曲名/时长秒/当前面），
+/// 输出 {"sides": {"1": "A", ...}} 映射（键为 1 起始的曲目序号字符串）。
+/// 发送内容最小化：纯文本曲目清单，不含音频与封面图本体。
 pub fn sides_split(曲目: &[serde_json::Value]) -> Vec<ChatMessage> {
-    let 系统 = r#"你是一个磁带 A/B 面拆分顾问。按每面约 22 分钟的默认参考，把曲目分配到 A/B 两面。
-只输出 JSON：{"sides": {"1": "A", "2": "B", ...}}（键为曲目序号字符串），不要解释文字。"#;
+    let 系统 = r#"你是一个磁带 A/B 面拆分顾问。用户给出一批曲目（含时长与当前 A/B 面归属），请把每首曲目分配到 A 面或 B 面。
+要求：
+1. 只输出 JSON，不要任何解释文字或 markdown 代码围栏；
+2. 输出格式为 {"sides": {"1": "A", "2": "B", ...}}，键为曲目序号（字符串），值为 "A" 或 "B"；
+3. 每面容量参考约 22 分钟；优先沿用当前归属，仅在当前拆分明显失衡（如某面过长/过短、另一面几乎为空）时调整；
+4. 不跨曲拆分（一首曲目只属于一面）；若无法确定，输出与当前归属一致的结果。"#;
     let 数据 = json!({ "tracks": 曲目 });
     vec![
         ChatMessage::system(系统),
         ChatMessage::user(format!("请拆分 A/B 面：{数据}")),
+    ]
+}
+
+/// 渲染 cover-advise 场景消息（T2.5）：输入脊背文案候选与规格描述，
+/// 输出 {"spineText": "..."} 建议（当前仅落地书脊文案一条建议，
+/// 元素位置/字号类建议受默认布局生成逻辑约束，后续扩展）。
+pub fn cover_advise(歌手: &str, 专辑名: &str, 当前脊背文案: &str, 规格: &str) -> Vec<ChatMessage> {
+    let 系统 = r#"你是一个磁带封面排版顾问。根据专辑信息给出实体磁带书脊（spine）上的文案建议。
+要求：
+1. 只输出 JSON，不要任何解释文字或 markdown 代码围栏；
+2. 输出格式为 {"spineText": "建议的书脊文案"}；
+3. 实体磁带惯例：专辑名在前、歌手在后，用「 · 」分隔（如「梦开始的地方 · 童安格」）；
+4. 文案要简短（脊背很窄），不要加副标题、年份、版权行等额外内容；
+5. 若当前文案已符合惯例，原样返回。"#;
+    let 数据 = json!({
+        "artist": 歌手,
+        "album": 专辑名,
+        "currentSpineText": 当前脊背文案,
+        "template": 规格,
+    });
+    vec![
+        ChatMessage::system(系统),
+        ChatMessage::user(format!("请给出书脊文案建议：{数据}")),
     ]
 }
 
@@ -119,13 +133,25 @@ mod tests {
     }
 
     #[test]
-    fn cover_advise_与_sides_split_模板可渲染() {
-        let 信息 = json!({"title": "梦开始的地方"});
-        let 消息 = cover_advise(&信息, (868, 853), "jcard");
-        assert!(消息[1].content.contains("868"));
-        let 曲目 = vec![json!({"index": 1, "duration": 281.0})];
-        let 消息2 = sides_split(&曲目);
-        assert!(消息2[0].content.contains("22 分钟"));
-        assert!(消息2[1].content.contains("281"));
+    fn sides_split_模板_含曲目数据与json约束() {
+        let 曲目 = vec![
+            json!({"index": 1, "title": "梦开始的地方", "durationSec": 281.0, "side": "A"}),
+            json!({"index": 2, "title": "跟我来", "durationSec": 366.0, "side": "A"}),
+        ];
+        let 消息 = sides_split(&曲目);
+        assert_eq!(消息.len(), 2);
+        assert!(消息[0].content.contains("只输出 JSON"));
+        assert!(消息[0].content.contains("\"sides\""));
+        assert!(消息[1].content.contains("281"));
+        assert!(消息[1].content.contains("跟我来"));
+    }
+
+    #[test]
+    fn cover_advise_模板_含专辑信息与json约束() {
+        let 消息 = cover_advise("童安格", "梦开始的地方", "梦开始的地方 · 童安格", "磁带 J 卡");
+        assert!(消息[0].content.contains("只输出 JSON"));
+        assert!(消息[0].content.contains("\"spineText\""));
+        assert!(消息[1].content.contains("童安格"));
+        assert!(消息[1].content.contains("梦开始的地方"));
     }
 }

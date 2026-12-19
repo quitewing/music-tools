@@ -232,6 +232,33 @@ export function llmSuggest(
   return invokeCmd<string>("llm_suggest", { scene, payload });
 }
 
+/** apply_design_advise 的返回（T2.5）。 */
+export interface ApplyDesignAdviseResult {
+  layout: CoverLayout;
+  trackList: TrackListResult;
+  warnings: string[];
+}
+
+/**
+ * 应用设计建议（T2.5）：后端解析模型 JSON，把建议落到布局与歌单。
+ * applySides/applySpine 控制应用哪几条；撤销由调用方保留快照实现。
+ */
+export function applyDesignAdvise(
+  layout: CoverLayout,
+  trackList: TrackListResult,
+  adviseJson: string,
+  applySides: boolean,
+  applySpine: boolean,
+): Promise<ApplyDesignAdviseResult> {
+  return invokeCmd<ApplyDesignAdviseResult>("apply_design_advise", {
+    layout,
+    trackList,
+    adviseJson,
+    applySides,
+    applySpine,
+  });
+}
+
 /** LLM 流式事件订阅（llm://token|done|error）。 */
 export interface LlmSubscription {
   cancel: () => Promise<void>;
@@ -282,6 +309,11 @@ export function loadProject(projectId: string): Promise<LoadedProject> {
 /** 最近项目列表（最多 10 条，按更新时间降序） */
 export function listRecentProjects(): Promise<RecentEntry[]> {
   return invokeCmd<RecentEntry[]>("list_recent_projects");
+}
+
+/** 删除项目（项目目录 + recent/index 索引一并清理）。返回是否实际删除了目录。 */
+export function deleteProject(projectId: string): Promise<boolean> {
+  return invokeCmd<boolean>("delete_project", { projectId });
 }
 
 /* ---------- 封面预览（T1.5，FR3-2/3-3） ---------- */

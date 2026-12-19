@@ -11,6 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use serde_json::json;
 use tauri::Emitter;
 
 use crate::album::model::{
@@ -130,6 +131,22 @@ pub async fn list_recent_projects(
         .await
         .map_err(|e| to_bridge_error(e))?
         .map_err(to_bridge_error)
+}
+
+/// 删除项目（用户在前端二次确认后调用）：删除项目目录（含素材副本）
+/// 并清理 recent.json / index.json 索引。返回是否实际删除了目录。
+#[tauri::command]
+pub async fn delete_project(
+    app: tauri::AppHandle,
+    project_id: String,
+) -> Result<bool, BridgeError> {
+    let dir = projects_dir(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::album::persist::delete_project(&dir, &project_id)
+    })
+    .await
+    .map_err(|e| to_bridge_error(e))?
+    .map_err(to_bridge_error)
 }
 
 /// 解析 CUE 文件为歌单（末曲时长按音频总时长推算）。
@@ -676,8 +693,7 @@ pub async fn llm_suggest(
     let (llm, 密钥) = llm_配置与密钥(&state)?;
     let request_id = format!("llm-{}", uuid_like());
 
-    // 场景 → 消息模板（T2.3 仅 track-infer/track-clean 有真实数据契约，
-    // cover-advise/sides-split 留待 T2.5；此处统一走 prompts 渲染）。
+    // 场景 → 消息模板（T2.3 track-infer/track-clean，T2.5 cover-advise/sides-split）。
     let 消息 = match scene.as_str() {
         "track-infer" => {
             // 发送内容最小化：仅文件名/专辑/歌手/年份/时间轴（纯文本，不发音频）。
@@ -721,6 +737,53 @@ pub async fn llm_suggest(
                 ));
             }
             crate::llm::prompts::track_clean(&标题)
+        }
+        "sides-split" => {
+            // 发送内容最小化：曲目序号/曲名/时长/当前面归属（纯文本，不含音频与封面图）。
+            let 曲目: Vec<serde_json::Value> = payload
+                .get("tracks")
+                .and_then(|v| v.as_array())
+                .map(|arr| {
+                    arr.iter()
+                        .map(|t| {
+                            json!({
+                                "index": t.get("index"),
+                                "title": t.get("title"),
+                                "durationSec": t.get("durationSec"),
+                                "side": t.get("side"),
+                            })
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            if 曲目.is_empty() {
+                return Err(BridgeError::new(
+                    JobErrorCode::Llm.to_string(),
+                    "缺少曲目列表，无法进行 A/B 面拆分建议",
+                ));
+            }
+            crate::llm::prompts::sides_split(&曲目)
+        }
+        "cover-advise" => {
+            let 歌手 = payload.get("artist").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let 专辑 = payload.get("album").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let 当前脊背 = payload
+                .get("currentSpineText")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let 规格 = payload
+                .get("template")
+                .and_then(|v| v.as_str())
+                .unwrap_or("磁带 J 卡")
+                .to_string();
+            if 专辑.is_empty() && 歌手.is_empty() {
+                return Err(BridgeError::new(
+                    JobErrorCode::Llm.to_string(),
+                    "缺少专辑/歌手信息，无法给出设计建议",
+                ));
+            }
+            crate::llm::prompts::cover_advise(&歌手, &专辑, &当前脊背, &规格)
         }
         其他 => {
             return Err(BridgeError::new(
@@ -792,6 +855,140 @@ pub async fn llm_suggest(
 }
 
 /* ---------- 静音分轨（T2.1，FR2-2） ---------- */
+
+/// apply_design_advise 的入参（T2.5）：LLM 原始响应 + 当前歌单/布局。
+/// `sides` 应用时写回 side 并刷新内折页曲目文本；`spineText` 非空时
+/// 替换书脊文本。返回 (新布局, 新歌单, 警告)。撤销由前端保留快照实现。
+#[tauri::command]
+pub fn apply_design_advise(
+    layout: crate::album::model::CoverLayout,
+    track_list: crate::album::model::TrackListResult,
+    advise_json: String,
+    apply_sides: bool,
+    apply_spine: bool,
+) -> Result<ApplyDesignAdviseResult, BridgeError> {
+    // 解析 LLM 响应（容忍 markdown 围栏与前后夹杂说明文字，取首个 JSON 值）。
+    let 值: serde_json::Value = extract_json_object(&advise_json).ok_or_else(|| {
+        BridgeError::new(
+            JobErrorCode::Llm.to_string(),
+            "模型返回无法解析为 JSON（可能缺少 sides/spineText 字段）",
+        )
+    })?;
+    let mut out_layout = layout;
+    let mut out_tracks = track_list;
+    let mut warnings: Vec<String> = vec![];
+
+    if apply_sides {
+        let (map, w) = crate::cover::advise::parse_side_map(&值, &out_tracks.tracks)?;
+        warnings.extend(w);
+        let (新布局, 新歌单, _) =
+            crate::cover::advise::apply_side_map(&out_layout, &out_tracks, &map);
+        out_layout = 新布局;
+        out_tracks = 新歌单;
+    }
+    if apply_spine {
+        let spine = 值
+            .get("spineText")
+            .and_then(|v| v.as_str())
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        match spine {
+            Some(text) => out_layout = crate::cover::advise::apply_spine_text(&out_layout, &text),
+            None => warnings.push("模型未给出书脊文案建议（缺少 spineText），已跳过".to_string()),
+        }
+    }
+    if !apply_sides && !apply_spine {
+        return Err(BridgeError::new(
+            JobErrorCode::Llm.to_string(),
+            "未选择任何要应用的建议",
+        ));
+    }
+    Ok(ApplyDesignAdviseResult {
+        layout: out_layout,
+        track_list: out_tracks,
+        warnings,
+    })
+}
+
+/// apply_design_advise 的返回包装。
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ApplyDesignAdviseResult {
+    pub layout: crate::album::model::CoverLayout,
+    pub track_list: crate::album::model::TrackListResult,
+    pub warnings: Vec<String>,
+}
+
+/// 从 LLM 响应文本中提取首个 JSON 对象（容忍 ```json 围栏与前后夹杂说明
+/// 文字，与前端 utils/llm建议.ts 的 解析建议json 同口径）。失败返回 None。
+fn extract_json_object(text: &str) -> Option<serde_json::Value> {
+    let 文本 = text.trim();
+    // 剥离 markdown 围栏。
+    let 文本 = if let Some(起) = 文本.find("```") {
+        let 后 = &文本[起 + 3..];
+        let 后 = 后.trim_start();
+        let 后 = 后.strip_prefix("json").unwrap_or(后).trim_start();
+        match 后.find("```") {
+            Some(尾) => 后[..尾].trim(),
+            None => 后.trim(),
+        }
+    } else {
+        文本
+    };
+    if let Ok(值) = serde_json::from_str::<serde_json::Value>(文本) {
+        return Some(值);
+    }
+    // 截取首个 { 开始的平衡片段。
+    let 起 = 文本.find('{')?;
+    let mut 深度 = 0i32;
+    let mut 在字符串 = false;
+    let mut 转义 = false;
+    for (i, c) in 文本[起..].char_indices() {
+        if 转义 {
+            转义 = false;
+            continue;
+        }
+        match c {
+            '\\' if 在字符串 => 转义 = true,
+            '"' => 在字符串 = !在字符串,
+            '{' if !在字符串 => 深度 += 1,
+            '}' if !在字符串 => {
+                深度 -= 1;
+                if 深度 == 0 {
+                    return serde_json::from_str(&文本[起..起 + i + c.len_utf8()]).ok();
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod extract_json_测试 {
+    use super::extract_json_object;
+
+    #[test]
+    fn 纯json与围栏与夹杂文字均可提取() {
+        let 期望 = serde_json::json!({"sides": {"1": "A"}});
+        assert_eq!(extract_json_object(r#"{"sides": {"1": "A"}}"#), Some(期望.clone()));
+        assert_eq!(
+            extract_json_object("```json\n{\"sides\": {\"1\": \"A\"}}\n```"),
+            Some(期望.clone())
+        );
+        assert_eq!(
+            extract_json_object("好的，建议如下：\n{\"sides\": {\"1\": \"A\"}}\n以上。"),
+            Some(期望)
+        );
+    }
+
+    #[test]
+    fn 非法文本返回_none() {
+        assert_eq!(extract_json_object("不是 JSON"), None);
+        assert_eq!(extract_json_object("{\"sides\": "), None);
+        assert_eq!(extract_json_object(""), None);
+    }
+}
 
 /// 静音检测分轨分析（job://progress kind="silence" 上报进度，支持取消）。
 /// 产出 TrackListResult（source=silence，曲名留空，待用户/LLM 补名）。
