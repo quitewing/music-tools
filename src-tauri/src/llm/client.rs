@@ -157,7 +157,7 @@ impl 请求错误 {
             请求错误::Http(码) => match 码 {
                 401 | 403 => BridgeError::new(
                     JobErrorCode::Llm.to_string(),
-                    "大模型服务拒绝了请求：API 密钥无效或无权限，请在设置中检查密钥",
+                    "大模型服务拒绝了请求：API 密钥无效或无权限，请在设置中重新保存密钥后再试",
                 ),
                 404 => BridgeError::new(
                     JobErrorCode::Llm.to_string(),

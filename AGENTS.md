@@ -95,6 +95,7 @@ cd src-tauri && cargo check && cargo test   # 后端检查与测试
 - Tauri CLI 未全局安装，用 `npx tauri`（根 `package.json` 已含 `@tauri-apps/cli` devDependency）。
 - `tauri.conf.json` 的 `beforeDevCommand/beforeBuildCommand` 相对**项目根**（不是 `src-tauri/`）。
 - 仓库已 `git init` 并开始提交（WAV 已被 ignore，勿提交大音频）。
+- **keyring 必须启用 `apple-native` feature**（T2.3 后修复）：keyring 3.x 无默认 feature，未启用时 macOS 上静默回退到进程内 mock 存储——`set_api_key` 返回成功但密钥根本没进系统钥匙串，`load_api_key` 读到空串，LLM 请求不带 Authorization 头 → DeepSeek 返回 401「密钥无效」。表现为"密钥明明对了却连接失败"。`src-tauri/Cargo.toml` 已改为 `keyring = { version = "3", features = ["apple-native"] }`；排查方法：`security find-generic-password -s tape-album-assistant -a llm-api-key`（查不到条目即 mock 回退）。
 - **验收 WAV 实际时长 ≈2726s（45:26）**，开发计划/需求文档中的"54:20/≈3260s"与素材不符（T1.1 实测 data 块 480944016 字节 ÷ 44100Hz×2ch×16bit），后续任务以真实数据为准。
 - **验收 CUE 时间轴第三段是"秒"不是规范帧**（T1.2 实测：INDEX 01 00:00:33 = 33s 起点；个别行如 18:47:63 为抓轨软件帧溢出 bug，解析器按"第三段 <60 为秒、60–74 按帧回退+警告"处理）。开发计划中"首曲时长 04:13"按帧口径计算，与素材真实值 281s（04:41）不符，以素材为准。
 - **磁带 J 卡（三折页）精确规格**（2026-12-19 用户提供，替代架构文档原 CD 盒式默认值）：展开 103.5×101.5mm = 内折页/曲目单 25mm + 书脊 13.5mm + 正面 65mm（高均 101.5mm），出血 3mm 后 109.5×107.5mm；变体：加厚书脊 14mm、加深内折页 35–40mm（走自定义尺寸）。数据结构中 `back` 字段语义即"内折页"。T1.5 原按 CD J 卡 122×122 实现，已按此规格修正模板与全部相关测试。
