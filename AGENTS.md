@@ -66,7 +66,7 @@ cd src-tauri && cargo check && cargo test   # 后端检查与测试
 
 ## 6. 当前进度（截至 2026-12-19）
 
-**Phase 1 进行中：T1.1、T1.2 已完成，下一个任务是 T1.3。**
+**Phase 1 进行中：T1.1–T1.3 已完成，下一个任务是 T1.4。**
 
 > **强制规则：每完成 `docs/开发计划.md` 中指定的一个任务（T 编号），必须立即更新本表的对应行**——状态改为 ✅ 并标注完成日期，备注里写清关键实现点、验证结果与任何偏离计划之处；同时更新表格上方的「当前进度」一句话摘要。未完成的任务不要改动状态。此规则优先于一切，任何会话完成任务后都要执行。
 
@@ -77,7 +77,8 @@ cd src-tauri && cargo check && cargo test   # 后端检查与测试
 | T0.3 配置与密钥管理（设置页） | ✅ 已完成（2026-12-19） | `config/mod.rs` 实现 config.json 读写（原子写：临时文件+rename；损坏 JSON 回退默认值 + 一次性中文警告）；`config/secrets.rs` 经 `keyring`（service=`tape-album-assistant`）存 OS 钥匙串，仅暴露 set/has/delete 三接口、无明文读取路径；commands 新增 `get_config`（ConfigView 含一次性 warning）/`set_config`/`set_api_key`/`has_api_key`/`delete_api_key`，启动时 setup 加载配置入 `ConfigState` 全局状态；`设置.tsx` 按原型 07 实现（启用开关、baseUrl/model/temperature、密钥只显"已设置"徽标、默认 DPI/JPG 质量、隐私说明），bridge 增配置/密钥 API；`cargo test` 20 项全绿（新增原子写/损坏回退/往返/警告一次等 7 项）、`npm run build` 通过。偏离：`test_llm_connection` 按计划留待 T2.3；密钥集成测试（set→has→clear）需真实钥匙串，留待手工 E2E 验证 |
 | T1.1 文件夹导入闭环 | ✅ 已完成（2026-12-19） | `importer/mod.rs` 实现扫描归类（音频/CUE/图片/其他，大小写不敏感、忽略 .DS_Store 与隐藏文件、不递归）、lofty 头部探测、CUE/图片复制进 `projects/<id>/assets/`（项目自包含）、重复导入经 `projects/index.json` 复用项目 id、`album/persist.rs` 落地 project.json 骨架（原子写）；commands 新增 `pick_folder/pick_files/import_folder/import_files`（tauri-plugin-dialog 回调桥接 oneshot，导入走 spawn_blocking）；`导入.tsx` 按原型 02 实现（拖放区、探测结果表、异常素材表、配对提示）；`cargo test` 30 项全绿（含验收素材集成测试：导入 ≤3s、WAV 探测 44100Hz/2ch/≈2726s、副本自包含、重复导入复用 id）；`npm run build` 通过。**重要事实修正**：验收 WAV 实际时长 ≈2726s（45:26，data 块 480944016 字节实测），开发计划中"54:20/≈3260s"与素材不符，以文件真实数据为准；手工 E2E（窗口内选文件夹）留待验证 |
 | T1.2 CUE 解析引擎 | ✅ 已完成（2026-12-19） | `audio/cue.rs` 落地：编码探测链 UTF-8→GB18030→UTF-8 强读（均附中文 warning）、REM/PERFORMER/TITLE/FILE/TRACK/INDEX 解析、`MM:SS:XX` 时间轴换算；曲目时长=下一曲起点−本曲起点，末曲=lofty 总时长−起点（附"推算值"warning）；部分失败不整体失败（缺 INDEX 01 跳过并警告、全部缺失才报错）。commands 新增 `parse_cue(cuePath, audioPath?)`（spawn_blocking），bridge 增 `parseCue`；夹具 `src-tauri/tests/fixtures/album-{utf8,gbk}.cue`；`cargo test` 40 项全绿（含 GBK/UTF-8 双夹具 10 首、首曲 33s 起点、截断/乱二进制不 panic、缺 INDEX 01 跳过、端到端集成 totalDuration 与 lofty ±1s）。**两处素材事实修正**：① 素材 CUE 时间轴第三段实为"秒"而非规范帧（INDEX 01 00:00:33=33s），按"第三段 <60 为秒、60–74 按帧回退"解析（TRACK 05 的 18:47:63 为抓轨软件溢出 bug，回退后保留并警告）；② 开发计划"首曲时长 04:13±1s"按帧口径计算（253s），与素材真实时间轴（281s=04:41）不符，以素材为准，已记入已知事实备注 |
-| T1.3–T1.7（Phase 1 主链路 MVP 余下） | ⬜ 未开始（**下一步**） | CUE 接入展示→核对编辑→J 卡封面→导出 PDF |
+| T1.3 CUE 接入与歌单只读展示 | ✅ 已完成（2026-12-19） | 导入页「下一步」写入共享状态并跳转歌单核对页；新建 `frontend/src/state/项目.ts`（极简发布订阅 store，T1.4 迁 Zustand）、`frontend/src/utils/时间.ts`（格式化分秒/时长）；`歌单核对.tsx` 只读态按原型 03：专辑信息条、曲目表（序号/曲名/起始/时长/来源徽标）、统计条、警告区、重新解析按钮、解析失败中文提示与无 CUE 引导；前端测试落地：`时间.test.ts` 5 用例（node:test + tsx，`npm test` 运行），tsconfig exclude 测试文件，新增 devDeps tsx/@types/node；`cargo test` 40 项、`npm run build`、`npm test` 全绿。偏离：开发计划"总时长 54:20"为旧素材口径，实际显示 45:26（≈2726s，见已知事实备注）；组件渲染测试（10 行断言）未引入 React 测试框架，以数据层测试覆盖，留待后续如引入 Vitest 补 |
+| T1.4–T1.7（Phase 1 主链路 MVP 余下） | ⬜ 未开始（**下一步**） | 歌单编辑与持久化→J 卡封面→导出 PDF |
 | T2.1–T2.5（Phase 2 扩展） | ⬜ 未开始 | 静音分轨 + LLM 三项辅助 |
 | T3.1–T3.4（Phase 3 收尾） | ⬜ 未开始 | 降级矩阵、性能、验收与发布 |
 

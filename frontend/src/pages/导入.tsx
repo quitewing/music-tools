@@ -1,22 +1,15 @@
 import { useCallback, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { importFiles, importFolder, pickFiles, pickFolder, toBridgeError } from "../api/bridge";
 import type { BridgeError, ImportResult } from "../api/types";
-
-/** 秒 → "mm:ss" 或 "h:mm:ss" */
-function 格式化时长(秒: number): string {
-  const total = Math.round(秒);
-  const h = Math.floor(total / 3600);
-  const m = Math.floor((total % 3600) / 60);
-  const s = total % 60;
-  const mm = String(m).padStart(2, "0");
-  const ss = String(s).padStart(2, "0");
-  return h > 0 ? `${h}:${mm}:${ss}` : `${m}:${ss}`;
-}
+import { 格式化时长 } from "../utils/时间";
+import { 更新项目状态 } from "../state/项目";
 
 const 声道名 = (n: number) => (n === 1 ? "单声道" : n === 2 ? "立体声" : `${n} 声道`);
 
 /** 导入素材页（T1.1，参考原型 02） */
 export default function 导入() {
+  const 导航 = useNavigate();
   const [结果, 结果set] = useState<ImportResult | null>(null);
   const [错误, 错误set] = useState<BridgeError | null>(null);
   const [忙碌, 忙碌set] = useState(false);
@@ -50,6 +43,18 @@ export default function 导入() {
     });
   }, [执行导入]);
 
+  /** 下一步：把导入结果写入共享状态并跳转歌单核对页（解析在彼处触发） */
+  const 下一步 = useCallback(() => {
+    if (!结果) return;
+    更新项目状态({
+      导入: 结果,
+      歌单: null,
+      cuePath: 结果.cueFiles[0] ?? null,
+      audioPath: 结果.audios.find((a) => a.ok)?.path ?? null,
+    });
+    导航("/歌单核对");
+  }, [结果, 导航]);
+
   const 就绪音频 = 结果?.audios.filter((a) => a.ok) ?? [];
   const 失败音频 = 结果?.audios.filter((a) => !a.ok) ?? [];
 
@@ -66,7 +71,7 @@ export default function 导入() {
           <button className="btn" disabled={忙碌} onClick={选择文件}>
             选择文件…
           </button>
-          <button className="btn primary" disabled={忙碌 || !结果} onClick={() => {}}>
+          <button className="btn primary" disabled={忙碌 || !结果} onClick={下一步}>
             下一步：识别歌单
           </button>
         </div>
