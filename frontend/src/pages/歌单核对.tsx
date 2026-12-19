@@ -284,6 +284,18 @@ export default function 歌单核对() {
   const 曲目 = 歌单?.tracks ?? [];
   const 平均时长 = 曲目.length > 0 ? (歌单?.totalDurationSec ?? 0) / 曲目.length : 0;
 
+  /**
+   * 专辑名/歌手展示值：分轨结果不含这两个字段（静音分析只看音频），
+   * 回退到文件名解析（抓轨命名含歌手/专辑/年份）；CUE 解析结果自带则直接用。
+   */
+  const 素材解析 = useMemo(() => {
+    const 路径 = 项目?.audioPath ?? 项目?.cuePath;
+    return 路径 ? 解析素材信息(文件名(路径)) : {};
+  }, [项目]);
+  const 显示专辑名 = 歌单?.albumTitle ?? 素材解析.album;
+  const 显示歌手 = 歌单?.artist ?? 素材解析.artist;
+  const 显示年份 = 素材解析.year;
+
   return (
     <div className="page">
       <div className="page-head">
@@ -451,11 +463,18 @@ export default function 歌单核对() {
             <div className="grid c3">
               <div className="field" style={{ marginBottom: 0 }}>
                 <label>专辑名</label>
-                <div>{歌单.albumTitle ?? "（未标注）"}</div>
+                <div>
+                  {显示专辑名 ?? "（未标注）"}
+                  {显示年份 && (
+                    <span className="muted" style={{ marginLeft: 6, fontSize: 12 }}>
+                      （{显示年份}）
+                    </span>
+                  )}
+                </div>
               </div>
               <div className="field" style={{ marginBottom: 0 }}>
                 <label>歌手</label>
-                <div>{歌单.artist ?? "（未标注）"}</div>
+                <div>{显示歌手 ?? "（未标注）"}</div>
               </div>
               <div className="field" style={{ marginBottom: 0 }}>
                 <label>曲目数 / 总时长</label>
