@@ -145,12 +145,44 @@ export default function 封面设计() {
     显示标记set(!布局.showMarks);
   }, [布局]);
 
-  const 切自定义 = useCallback(async () => {
-    const 宽 = Number(window.prompt("正面宽度（mm）", "65"));
-    const 高 = Number(window.prompt("正面高度（mm）", "101.5"));
-    if (!Number.isFinite(宽) || !Number.isFinite(高) || 宽 <= 0 || 高 <= 0) return;
+  // 自定义尺寸面板（内嵌，替代 window.prompt——Tauri 窗口中 prompt 可能不弹出）
+  const [自定义面板, 自定义面板set] = useState(false);
+  const [自定义值, 自定义值set] = useState({
+    正面宽: 65,
+    内折页宽: 25,
+    书脊宽: 13.5,
+    高: 101.5,
+    出血: 3,
+  });
+
+  const 应用自定义 = useCallback(async () => {
+    const { 正面宽, 内折页宽, 书脊宽, 高, 出血 } = 自定义值;
+    if (
+      ![正面宽, 内折页宽, 书脊宽, 高].every((v) => Number.isFinite(v) && v > 0)
+    ) {
+      错误set({ code: "io", message: "请输入有效的尺寸（毫米，需大于 0）" });
+      return;
+    }
     try {
-      布局set(await customCoverLayout(宽, 高));
+      布局set(await customCoverLayout(正面宽, 内折页宽, 书脊宽, 高, 出血));
+      自定义面板set(false);
+    } catch (error) {
+      错误set(toBridgeError(error));
+    }
+  }, [自定义值]);
+
+  /** 预设：常用变体一键填入 */
+  const 填入预设 = useCallback((预设: { 正面宽: number; 内折页宽: number; 书脊宽: number; 高: number; 出血: number }) => {
+    自定义值set(预设);
+    void 应用自定义With(预设);
+  }, []);
+
+  const 应用自定义With = useCallback(async (值: typeof 自定义值) => {
+    try {
+      布局set(
+        await customCoverLayout(值.正面宽, 值.内折页宽, 值.书脊宽, 值.高, 值.出血),
+      );
+      自定义面板set(false);
     } catch (error) {
       错误set(toBridgeError(error));
     }
@@ -247,11 +279,81 @@ export default function 封面设计() {
                   >
                     标准 J 卡
                   </button>
-                  <button className="btn sm" onClick={() => void 切自定义()}>
+                  <button
+                    className={`btn sm${布局.template === "custom" ? " primary" : ""}`}
+                    onClick={() => 自定义面板set((v) => !v)}
+                  >
                     自定义尺寸…
                   </button>
                 </div>
               </div>
+
+              {自定义面板 && (
+                <div
+                  style={{
+                    border: "1px solid var(--border)",
+                    borderRadius: 8,
+                    padding: 10,
+                    marginBottom: 12,
+                    background: "#fbfcfe",
+                  }}
+                >
+                  <div className="muted" style={{ fontSize: 12, marginBottom: 8 }}>
+                    各面宽度与统一高度（mm）。预设对应常见卡带盒变体。
+                  </div>
+                  {(
+                    [
+                      ["正面宽", "正面封面宽"],
+                      ["内折页宽", "内折页宽"],
+                      ["书脊宽", "书脊宽"],
+                      ["高", "高度（三面统一）"],
+                      ["出血", "出血"],
+                    ] as [keyof typeof 自定义值, string][]
+                  ).map(([键, 名]) => (
+                    <div className="field" key={键} style={{ marginBottom: 8 }}>
+                      <label style={{ fontSize: 12 }}>{名}</label>
+                      <input
+                        className="input sm"
+                        type="number"
+                        step={0.5}
+                        min={1}
+                        value={自定义值[键]}
+                        onChange={(event) =>
+                          自定义值set({ ...自定义值, [键]: Number(event.target.value) })
+                        }
+                      />
+                    </div>
+                  ))}
+                  <div className="row wrap" style={{ gap: 6, marginBottom: 8 }}>
+                    <button
+                      className="btn sm"
+                      onClick={() => 填入预设({ 正面宽: 65, 内折页宽: 25, 书脊宽: 13.5, 高: 101.5, 出血: 3 })}
+                    >
+                      标准
+                    </button>
+                    <button
+                      className="btn sm"
+                      onClick={() => 填入预设({ 正面宽: 65, 内折页宽: 25, 书脊宽: 14, 高: 101.5, 出血: 3 })}
+                    >
+                      加厚书脊
+                    </button>
+                    <button
+                      className="btn sm"
+                      onClick={() => 填入预设({ 正面宽: 65, 内折页宽: 38, 书脊宽: 13.5, 高: 101.5, 出血: 3 })}
+                    >
+                      加深内折页
+                    </button>
+                  </div>
+                  <div className="row" style={{ gap: 8 }}>
+                    <button className="btn sm primary" onClick={() => void 应用自定义()}>
+                      应用
+                    </button>
+                    <button className="btn sm" onClick={() => 自定义面板set(false)}>
+                      取消
+                    </button>
+                  </div>
+                </div>
+              )}
               <label className="radio-line">
                 <input
                   type="checkbox"

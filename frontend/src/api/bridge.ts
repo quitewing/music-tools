@@ -219,13 +219,21 @@ export function defaultCoverLayout(): Promise<CoverLayout> {
   return invokeCmd<CoverLayout>("default_cover_layout");
 }
 
-/** 自定义尺寸布局（默认规格可改自定义） */
+/** 自定义尺寸布局：正面/内折页/书脊三个面分别指定宽度，高度统一 */
 export function customCoverLayout(
-  widthMm: number,
+  frontWidthMm: number,
+  backWidthMm: number,
+  spineWidthMm: number,
   heightMm: number,
   bleedMm?: number,
 ): Promise<CoverLayout> {
-  return invokeCmd<CoverLayout>("custom_cover_layout", { widthMm, heightMm, bleedMm: bleedMm ?? null });
+  return invokeCmd<CoverLayout>("custom_cover_layout", {
+    frontWidthMm,
+    backWidthMm,
+    spineWidthMm,
+    heightMm,
+    bleedMm: bleedMm ?? null,
+  });
 }
 
 /** 布局 → SVG 字符串（前端内联渲染） */

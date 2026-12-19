@@ -74,8 +74,48 @@ pub fn default_jcard_layout() -> CoverLayout {
     }
 }
 
-/// 按用户自定义尺寸生成布局（template = "custom"）。
-/// 三个面共用同一宽高（脊宽固定 12mm 由调用方在 faces 中调整，或整体等比）。
+/// 按用户自定义尺寸生成布局（template = "custom"）：三个面可分别指定宽高。
+///
+/// 参数顺序与封面设计页面板一致：正面、内折页（back）、书脊、统一高度、出血。
+/// 高度对三个面统一（磁带三折页各面等高是常态）；如需各面异高，生成后在
+/// 属性面板微调。元素沿用默认 J 卡的占位内容（封面设计页可重置/编辑）。
+pub fn custom_layout_faces(
+    front_w_mm: f64,
+    back_w_mm: f64,
+    spine_w_mm: f64,
+    height_mm: f64,
+    bleed_mm: f64,
+) -> CoverLayout {
+    let base = default_jcard_layout();
+    CoverLayout {
+        template: "custom".into(),
+        custom_size_mm: Some(crate::album::model::SizeMm {
+            width: front_w_mm + back_w_mm + spine_w_mm,
+            height: height_mm,
+        }),
+        bleed_mm,
+        show_marks: base.show_marks,
+        faces: CoverFaces {
+            front: CoverFace {
+                w_mm: front_w_mm,
+                h_mm: height_mm,
+                elements: base.faces.front.elements,
+            },
+            back: CoverFace {
+                w_mm: back_w_mm,
+                h_mm: height_mm,
+                elements: base.faces.back.elements,
+            },
+            spine: CoverFace {
+                w_mm: spine_w_mm,
+                h_mm: height_mm,
+                elements: base.faces.spine.elements,
+            },
+        },
+    }
+}
+
+/// 兼容旧调用：三个面共用同一宽高的自定义布局。
 pub fn custom_layout(width_mm: f64, height_mm: f64, bleed_mm: f64) -> CoverLayout {
     let face = |elements: Vec<CoverElement>| CoverFace {
         w_mm: width_mm,
@@ -155,6 +195,20 @@ mod tests {
         // 总宽校验：103.5mm（不含出血）
         assert!((jcard_total_width_mm(&layout) - 103.5).abs() < 0.01);
         assert!((jcard_total_height_mm(&layout) - 101.5).abs() < 0.01);
+    }
+
+    #[test]
+    fn 三面独立自定义_尺寸分别生效() {
+        let layout = custom_layout_faces(65.0, 30.0, 14.0, 105.0, 3.0);
+        assert_eq!(layout.template, "custom");
+        assert_eq!(layout.faces.front.w_mm, 65.0);
+        assert_eq!(layout.faces.back.w_mm, 30.0, "加深内折页 30mm");
+        assert_eq!(layout.faces.spine.w_mm, 14.0, "加厚书脊 14mm");
+        assert_eq!(layout.faces.front.h_mm, 105.0);
+        assert_eq!(layout.faces.back.h_mm, 105.0);
+        let size = layout.custom_size_mm.unwrap();
+        assert!((size.width - 109.0).abs() < 0.01);
+        assert_eq!(size.height, 105.0);
     }
 
     #[test]

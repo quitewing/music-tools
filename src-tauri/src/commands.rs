@@ -36,11 +36,19 @@ pub fn default_cover_layout() -> crate::album::model::CoverLayout {
 /// 按自定义尺寸生成布局（用户确认：默认规格可改自定义）。
 #[tauri::command]
 pub fn custom_cover_layout(
-    width_mm: f64,
+    front_width_mm: f64,
+    back_width_mm: f64,
+    spine_width_mm: f64,
     height_mm: f64,
     bleed_mm: Option<f64>,
 ) -> crate::album::model::CoverLayout {
-    crate::cover::templates::custom_layout(width_mm, height_mm, bleed_mm.unwrap_or(3.0))
+    crate::cover::templates::custom_layout_faces(
+        front_width_mm,
+        back_width_mm,
+        spine_width_mm,
+        height_mm,
+        bleed_mm.unwrap_or(3.0),
+    )
 }
 
 /// 布局 → SVG 字符串（前端内联渲染，所见即所得）。
