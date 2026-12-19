@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { exportCover, previewCover, toBridgeError } from "../api/bridge";
+import { exportCover, pickFolder, previewCover, toBridgeError } from "../api/bridge";
 import type { BridgeError, ExportResult } from "../api/types";
 import { 格式化时长 } from "../utils/时间";
 import { 使用项目 } from "../state/项目";
@@ -71,11 +71,14 @@ export default function 导出() {
   }, [布局, 输出目录, 格式, dpi, 含标记, 歌单, 项目]);
 
   const 选择目录 = useCallback(async () => {
-    // T1.7 简化：用 prompt 输入目录（Tauri dialog 的目录选择在原型中标注"浏览…"，
-    // 完整目录选择器留待 Phase 3 用 tauri-plugin-dialog pick_folder 接入）
-    const dir = window.prompt("输入输出目录（绝对路径）", 输出目录 || "~/Desktop");
-    if (dir) 输出目录set(dir);
-  }, [输出目录]);
+    // Tauri 原生文件夹选择对话框（原 window.prompt 在 Tauri 窗口中不弹出）
+    try {
+      const dir = await pickFolder();
+      if (dir) 输出目录set(dir);
+    } catch (error) {
+      错误set(toBridgeError(error));
+    }
+  }, []);
 
   const 像素估算 = { w: Math.round((总尺寸.w * dpi) / 25.4), h: Math.round((总尺寸.h * dpi) / 25.4) };
 
