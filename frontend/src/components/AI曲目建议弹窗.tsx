@@ -31,8 +31,21 @@ export default function AI曲目建议弹窗({ 场景, payload, onCancel, onAppl
   const [错误, 错误set] = useState<BridgeError | null>(null);
   const [条目, 条目set] = useState<建议条目[] | null>(null);
   const [解析错误, 解析错误set] = useState<string | null>(null);
+  const [显示发送内容, 显示发送内容set] = useState(false);
   const 已重试 = useRef(false);
   const 输出框 = useRef<HTMLTextAreaElement>(null);
+
+  /** 将发送给模型的纯文本摘要（透明化：用户应知道模型看到了什么） */
+  const 发送摘要 =
+    场景 === "track-infer"
+      ? [
+          `歌手：${(payload.artist as string) || "（空）"}`,
+          `专辑名：${(payload.album as string) || "（空）"}`,
+          payload.year ? `年份：${payload.year as string}` : "年份：（空）",
+          `文件名：${(payload.fileName as string) || "（空）"}`,
+          `分轨时间轴：${Array.isArray(payload.trackStartsSec) ? (payload.trackStartsSec as number[]).length : 0} 个切分点（秒）`,
+        ].join("\n")
+      : `曲名文本：${Array.isArray(payload.titles) ? (payload.titles as { title: string }[]).length : 0} 条（不含音频与封面图）`;
 
   useEffect(() => {
     let 取消 = false;
@@ -97,6 +110,28 @@ export default function AI曲目建议弹窗({ 场景, payload, onCancel, onAppl
           {场景 === "track-infer"
             ? "发送内容：专辑名、文件名、分轨时间轴（纯文本，不含音频与封面图）。推断结果仅作参考，未确认前不会写入歌单；时间轴以静音检测为准。"
             : "发送内容：曲名文本列表（不含音频与封面图）。清理结果需你逐条确认，未勾选的不会改动。"}
+        </div>
+
+        <div style={{ marginBottom: 10 }}>
+          <button className="btn link" style={{ fontSize: 12 }} onClick={() => 显示发送内容set(!显示发送内容)}>
+            {显示发送内容 ? "▾ 收起发送内容" : "▸ 查看将发送给模型的内容"}
+          </button>
+          {显示发送内容 && (
+            <pre
+              className="card"
+              style={{
+                margin: "6px 0 0",
+                padding: 10,
+                fontSize: 12,
+                whiteSpace: "pre-wrap",
+                background: "#f8f9fb",
+                fontFamily: "inherit",
+              }}
+            >
+              {发送摘要}
+              {"\n（不含音频数据与封面图）"}
+            </pre>
+          )}
         </div>
 
         {错误 && (

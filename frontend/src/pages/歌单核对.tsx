@@ -21,6 +21,7 @@ import { 默认分轨参数, 合并分轨结果 } from "../utils/分轨";
 import 分轨时间轴 from "../components/分轨时间轴";
 import 分轨参数弹窗 from "../components/分轨参数弹窗";
 import AI曲目建议弹窗, { type AI建议场景 } from "../components/AI曲目建议弹窗";
+import { 解析素材信息 } from "../utils/素材信息";
 import { 使用项目 } from "../state/项目";
 
 let 自增 = 0;
@@ -600,9 +601,23 @@ export default function 歌单核对() {
           payload={
             AI弹窗场景 === "track-infer"
               ? {
-                  artist: 歌单?.artist ?? "",
-                  album: 歌单?.albumTitle ?? 项目.title,
-                  year: undefined,
+                  // 文件名解析优先（抓轨命名含歌手/专辑/年份），歌单字段兜底。
+                  artist:
+                    歌单?.artist ??
+                    (项目.audioPath || 项目.cuePath
+                      ? 解析素材信息(文件名((项目.audioPath ?? 项目.cuePath)!)).artist
+                      : undefined) ??
+                    "",
+                  album:
+                    歌单?.albumTitle ??
+                    (项目.audioPath || 项目.cuePath
+                      ? 解析素材信息(文件名((项目.audioPath ?? 项目.cuePath)!)).album
+                      : undefined) ??
+                    项目.title,
+                  year:
+                    项目.audioPath || 项目.cuePath
+                      ? 解析素材信息(文件名((项目.audioPath ?? 项目.cuePath)!)).year
+                      : undefined,
                   fileName: 项目.audioPath ? 文件名(项目.audioPath) : undefined,
                   trackStartsSec: 曲目.map((t) => t.startSec),
                 }
