@@ -5,6 +5,7 @@ import type {
   AlbumState,
   AppConfig,
   BridgeError,
+  CoverLayout,
   DemoJobRequest,
   DemoJobResult,
   ImportResult,
@@ -207,4 +208,25 @@ export function loadProject(projectId: string): Promise<LoadedProject> {
 /** 最近项目列表（最多 10 条，按更新时间降序） */
 export function listRecentProjects(): Promise<RecentEntry[]> {
   return invokeCmd<RecentEntry[]>("list_recent_projects");
+}
+
+/* ---------- 封面预览（T1.5，FR3-2/3-3） ---------- */
+
+/** 默认 J 卡布局（正 122×122 + 脊 12 + 背 122×122 + 出血 3mm） */
+export function defaultCoverLayout(): Promise<CoverLayout> {
+  return invokeCmd<CoverLayout>("default_cover_layout");
+}
+
+/** 自定义尺寸布局（默认规格可改自定义） */
+export function customCoverLayout(
+  widthMm: number,
+  heightMm: number,
+  bleedMm?: number,
+): Promise<CoverLayout> {
+  return invokeCmd<CoverLayout>("custom_cover_layout", { widthMm, heightMm, bleedMm: bleedMm ?? null });
+}
+
+/** 布局 → SVG 字符串（前端内联渲染） */
+export function previewCover(layout: CoverLayout): Promise<string> {
+  return invokeCmd<string>("preview_cover", { layout });
 }

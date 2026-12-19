@@ -25,6 +25,30 @@ use crate::config;
 
 /* ---------- 项目持久化（T1.4，FR2-4） ---------- */
 
+/* ---------- 封面预览（T1.5，FR3-2/3-3） ---------- */
+
+/// 生成默认 J 卡布局（标准规格：正 122×122 + 脊 12 + 背 122×122 + 出血 3mm）。
+#[tauri::command]
+pub fn default_cover_layout() -> crate::album::model::CoverLayout {
+    crate::cover::templates::default_jcard_layout()
+}
+
+/// 按自定义尺寸生成布局（用户确认：默认规格可改自定义）。
+#[tauri::command]
+pub fn custom_cover_layout(
+    width_mm: f64,
+    height_mm: f64,
+    bleed_mm: Option<f64>,
+) -> crate::album::model::CoverLayout {
+    crate::cover::templates::custom_layout(width_mm, height_mm, bleed_mm.unwrap_or(3.0))
+}
+
+/// 布局 → SVG 字符串（前端内联渲染，所见即所得）。
+#[tauri::command]
+pub fn preview_cover(layout: crate::album::model::CoverLayout) -> Result<String, BridgeError> {
+    Ok(crate::cover::svg::layout_to_svg(&layout))
+}
+
 /// 保存项目（原子写 + .bak 轮转 + 更新最近项目索引）。
 #[tauri::command]
 pub async fn save_project(

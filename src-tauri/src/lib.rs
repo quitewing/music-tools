@@ -49,7 +49,10 @@ pub fn run() {
             commands::parse_cue,
             commands::save_project,
             commands::load_project,
-            commands::list_recent_projects
+            commands::list_recent_projects,
+            commands::default_cover_layout,
+            commands::custom_cover_layout,
+            commands::preview_cover
         ])
         .plugin(tauri_plugin_dialog::init())
         .run(tauri::generate_context!())
