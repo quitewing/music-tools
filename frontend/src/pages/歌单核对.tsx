@@ -1,8 +1,18 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { parseCue, toBridgeError } from "../api/bridge";
-import type { BridgeError, Track, TrackListResult, TrackSource } from "../api/types";
+import { analyzeSilence, cancelJob, parseCue, subscribeJob, toBridgeError } from "../api/bridge";
+import type {
+  BridgeError,
+  JobProgressPayload,
+  SilenceParams,
+  Track,
+  TrackListResult,
+  TrackSource,
+} from "../api/types";
 import { 格式化分秒, 格式化时长 } from "../utils/时间";
+import { 默认分轨参数, 合并分轨结果 } from "../utils/分轨";
+import 分轨时间轴 from "../components/分轨时间轴";
+import 分轨参数弹窗 from "../components/分轨参数弹窗";
 import { 使用项目 } from "../state/项目";
 
 let 自增 = 0;
@@ -24,7 +34,75 @@ export default function 歌单核对() {
   const [忙碌, 忙碌set] = useState(false);
   const [删除确认, 删除确认set] = useState<string | null>(null);
 
+  /* ---------- 静音分轨（T2.2） ---------- */
+  const [分轨中, 分轨中set] = useState(false);
+  const [分轨进度, 分轨进度set] = useState<{ currentSec: number; totalSec: number; foundSplits: number } | null>(null);
+  const [分轨错误, 分轨错误set] = useState<BridgeError | null>(null);
+  const [显示参数弹窗, 显示参数弹窗set] = useState(false);
+  const [分轨参数, 分轨参数set] = useState<SilenceParams>(默认分轨参数);
+  const [高亮曲目, 高亮曲目set] = useState<number | null>(null);
+  const 取消中 = useRef(false);
+  /** 当前分轨任务 id（从首个进度事件获得，供取消使用） */
+  const 当前jobId = useRef<string | null>(null);
+
   const 歌单 = 项目?.trackList ?? null;
+  const 是分轨模式 = Boolean(项目 && !项目.cuePath && 项目.audioPath);
+
+  /** 发起/重新分轨（参数可覆盖）；进度事件驱动 UI，曲名按起点就近继承 */
+  const 发起分轨 = useCallback(
+    async (参数: SilenceParams) => {
+      if (!项目?.audioPath || 分轨中) return;
+      分轨中set(true);
+      分轨错误set(null);
+      分轨进度set({ currentSec: 0, totalSec: 0, foundSplits: 0 });
+      取消中.current = false;
+      const 旧歌单 = 项目.trackList;
+      当前jobId.current = null;
+      try {
+        // 订阅全部任务事件，按 kind="silence" 过滤（jobId 由后端生成）。
+        // 注意：subscribeJob 需在 analyzeSilence 之前建立，事件先于返回值到达。
+        const 订阅 = await subscribeJob(undefined, {
+          onProgress: (payload: JobProgressPayload) => {
+            if (payload.kind !== "silence") return;
+            当前jobId.current = payload.jobId;
+            分轨进度set({
+              currentSec: payload.progress * (旧歌单?.totalDurationSec ?? 0),
+              totalSec: 旧歌单?.totalDurationSec ?? 0,
+              foundSplits: 从进度消息取切分点(payload.message),
+            });
+          },
+        });
+        try {
+          const 结果 = await analyzeSilence(项目.audioPath!, 参数);
+          if (取消中.current) return; // 取消后不覆盖歌单
+          const 合并 = 合并分轨结果(旧歌单, 结果);
+          if (项目) 更新歌单(合并);
+        } finally {
+          await 订阅.cancel();
+        }
+      } catch (error) {
+        const bridge = toBridgeError(error);
+        if (bridge.code !== "cancelled") 分轨错误set(bridge);
+      } finally {
+        分轨中set(false);
+        分轨进度set(null);
+      }
+    },
+    [项目, 分轨中, 更新歌单],
+  );
+
+  /** 取消分轨：协作取消后端任务并停止进度展示 */
+  const 取消分轨 = useCallback(async () => {
+    取消中.current = true;
+    try {
+      // 后端按 jobId 取消；jobId 从首个进度事件中获得。
+      if (当前jobId.current) await cancelJob(当前jobId.current);
+    } catch {
+      /* 取消失败不阻断 UI（任务可能已结束） */
+    }
+    分轨中set(false);
+    分轨进度set(null);
+  }, []);
 
   const 解析 = useCallback(
     async (cue: string, audio: string | null) => {
@@ -150,14 +228,38 @@ export default function 歌单核对() {
     <div className="page">
       <div className="page-head">
         <div>
-          <h1>歌单核对 · CUE 解析结果</h1>
-          <div className="sub">来源：{项目?.cuePath ? 文件名(项目.cuePath) : "未选择 CUE"}</div>
+          <h1>{是分轨模式 ? "歌单核对 · 静音分轨结果" : "歌单核对 · CUE 解析结果"}</h1>
+          <div className="sub">
+            {是分轨模式
+              ? `未检测到 CUE 文件，可对整轨音频 ${项目?.audioPath ? 文件名(项目.audioPath) : "（未知）"} 进行静音检测分轨`
+              : `来源：${项目?.cuePath ? 文件名(项目.cuePath) : "未选择 CUE"}`}
+          </div>
         </div>
         <div className="row">
           {项目?.cuePath && (
             <button className="btn" disabled={忙碌} onClick={() => 项目.cuePath && void 解析(项目.cuePath, 项目.audioPath)}>
               ↩ 重新解析
             </button>
+          )}
+          {是分轨模式 && (
+            <>
+              <button className="btn" disabled={分轨中} onClick={() => 显示参数弹窗set(true)}>
+                ⚙ 分轨参数…
+              </button>
+              {分轨中 ? (
+                <button className="btn" onClick={() => void 取消分轨()}>
+                  ✕ 取消分轨
+                </button>
+              ) : (
+                <button
+                  className="btn"
+                  disabled={!项目?.audioPath}
+                  onClick={() => void 发起分轨(分轨参数)}
+                >
+                  {歌单 && 歌单.tracks.some((t) => t.source === "silence") ? "↻ 重新分轨" : "▶ 开始静音分轨"}
+                </button>
+              )}
+            </>
           )}
           <button className="btn" disabled={!歌单} onClick={手动添加}>
             ＋ 手动添加曲目
@@ -185,6 +287,38 @@ export default function 歌单核对() {
           </button>
         </div>
       )}
+      {分轨错误 && (
+        <div className="banner error" style={{ marginBottom: 14 }}>
+          [{分轨错误.code}] 静音分轨失败：{分轨错误.message}
+          <button className="btn link" style={{ marginLeft: 8 }} onClick={() => 分轨错误set(null)}>
+            忽略
+          </button>
+        </div>
+      )}
+      {是分轨模式 && 分轨中 && 分轨进度 && (
+        <div className="card" style={{ marginBottom: 16 }}>
+          <div className="row" style={{ justifyContent: "space-between", marginBottom: 8 }}>
+            <strong>分轨进度</strong>
+            <span className="muted mono" style={{ fontSize: 13 }}>
+              {格式化时长(分轨进度.currentSec)} / {格式化时长(分轨进度.totalSec)} · 已发现{" "}
+              {分轨进度.foundSplits} 个切分点
+            </span>
+          </div>
+          <div className="progress">
+            <i
+              style={{
+                width: `${Math.min(
+                  100,
+                  分轨进度.totalSec > 0 ? (分轨进度.currentSec / 分轨进度.totalSec) * 100 : 2,
+                )}%`,
+              }}
+            />
+          </div>
+          <div className="muted" style={{ fontSize: 12, marginTop: 8 }}>
+            分块流式解码（1 秒块），内存占用恒定；完成前即可看到已切出的曲目。
+          </div>
+        </div>
+      )}
       {警告 && (
         <div className="banner warn" style={{ marginBottom: 14 }}>
           {警告}
@@ -201,8 +335,25 @@ export default function 歌单核对() {
         <div className="banner info" style={{ marginBottom: 14 }}>
           {项目.cuePath
             ? "正在解析 CUE…"
-            : "未检测到 CUE 文件。静音分轨在 Phase 2 提供；可点「手动添加曲目」创建空歌单。"}
+            : 是分轨模式
+              ? "未检测到 CUE 文件。点击右上方「▶ 开始静音分轨」对整轨音频自动切分，或直接「＋ 手动添加曲目」。"
+              : "未检测到 CUE 文件，且未找到可分轨的音频；可点「＋ 手动添加曲目」创建空歌单。"}
         </div>
+      )}
+
+      {是分轨模式 && 歌单 && 歌单.tracks.length > 0 && (
+        <分轨时间轴
+          总时长={歌单.totalDurationSec}
+          静音段={歌单.silence ?? []}
+          曲目={歌单.tracks}
+          高亮序号={高亮曲目}
+          onSelect={(序号) => {
+            高亮曲目set(序号);
+            // 滚动定位到对应曲目行
+            const 行 = document.querySelector(`[data-曲目行="${序号 + 1}"]`);
+            行?.scrollIntoView({ behavior: "smooth", block: "center" });
+          }}
+        />
       )}
 
       {项目 && !歌单 && (
@@ -249,7 +400,12 @@ export default function 歌单核对() {
               </thead>
               <tbody>
                 {曲目.map((track, i) => (
-                  <tr key={track.id} data-testid="歌单行">
+                  <tr
+                    key={track.id}
+                    data-testid="歌单行"
+                    data-曲目行={track.index}
+                    style={高亮曲目 === track.index ? { background: "#eaf2fd" } : undefined}
+                  >
                     <td>{track.index}</td>
                     <td>
                       <input
@@ -339,6 +495,18 @@ export default function 歌单核对() {
           )}
         </>
       )}
+
+      {显示参数弹窗 && (
+        <分轨参数弹窗
+          初始参数={分轨参数}
+          onCancel={() => 显示参数弹窗set(false)}
+          onApply={(参数) => {
+            显示参数弹窗set(false);
+            分轨参数set(参数);
+            void 发起分轨(参数);
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -358,4 +526,11 @@ function 来源名(source: TrackSource): string {
 
 function 文件名(path: string): string {
   return path.split("/").pop() ?? path;
+}
+
+/** 从进度消息「已分析 123 秒，发现 7 个切分点」中提取切分点数。 */
+function 从进度消息取切分点(message: string | null | undefined): number {
+  if (!message) return 0;
+  const 匹配 = message.match(/发现 (\d+) 个切分点/);
+  return 匹配 ? Number(匹配[1]) : 0;
 }

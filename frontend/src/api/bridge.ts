@@ -16,6 +16,7 @@ import type {
   JobProgressPayload,
   LoadedProject,
   RecentEntry,
+  SilenceParams,
   TrackListResult,
 } from "./types";
 
@@ -193,6 +194,23 @@ export function importFiles(paths: string[]): Promise<ImportResult> {
 /** 解析 CUE 文件为歌单（audioPath 缺省时末曲时长记 0 并附警告） */
 export function parseCue(cuePath: string, audioPath?: string): Promise<TrackListResult> {
   return invokeCmd<TrackListResult>("parse_cue", { cuePath, audioPath: audioPath ?? null });
+}
+
+/* ---------- 静音分轨（T2.1/T2.2，FR2-2） ---------- */
+
+/**
+ * 发起静音分轨分析。后端以 jobId 关联 job://progress|done|error 事件，
+ * 但 jobId 由后端生成，前端通过 subscribeJob(undefined, …) 接收全部任务事件
+ * 并按 kind === "silence" 过滤（同一时刻仅一个分轨任务）。
+ */
+export function analyzeSilence(
+  audioPath: string,
+  params?: SilenceParams,
+): Promise<TrackListResult> {
+  return invokeCmd<TrackListResult>("analyze_silence", {
+    audioPath,
+    params: params ?? null,
+  });
 }
 
 /* ---------- 项目持久化（T1.4，FR2-4） ---------- */

@@ -51,6 +51,14 @@ export interface SilenceParams {
   minSilenceSec: number;
   /** 默认 1 */
   chunkSec: number;
+  /** 默认 10（T2.1 新增：过短曲目过滤阈值） */
+  minTrackSec: number;
+}
+
+/** 检测到的静音段（秒，仅静音分轨结果携带） */
+export interface SilenceSegment {
+  startSec: number;
+  endSec: number;
 }
 
 export interface TrackListResult {
@@ -60,6 +68,8 @@ export interface TrackListResult {
   totalDurationSec: number;
   /** 如"末曲时长为推算值"、"时间轴重叠" */
   warnings: string[];
+  /** 静音分轨检测到的达标静音段（CUE 解析结果为 undefined） */
+  silence?: SilenceSegment[];
 }
 
 /** 封面元素（按版面，尺寸单位 mm） */

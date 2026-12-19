@@ -300,6 +300,7 @@ pub fn parse_cue_text(
         artist: performer,
         total_duration_sec,
         warnings,
+        silence: None,
     })
 }
 

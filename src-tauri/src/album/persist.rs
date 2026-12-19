@@ -250,6 +250,7 @@ mod tests {
                 artist: Some("歌手".into()),
                 total_duration_sec: 190.0,
                 warnings: vec![],
+                silence: None,
             }),
             cue_path: Some("/proj/a.cue".into()),
             audio_path: Some("/proj/a.wav".into()),

@@ -21,7 +21,9 @@ use symphonia::core::io::{MediaSource, MediaSourceStream};
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::probe::Hint;
 
-use crate::album::model::{SilenceParams, SilenceProgress, Track, TrackListResult, TrackSource};
+use crate::album::model::{
+    SilenceParams, SilenceProgress, SilenceSegment, Track, TrackListResult, TrackSource,
+};
 
 /// 分析进度回调：(已分析秒数, 总秒数, 已发现切分点)。
 pub type ProgressCallback<'a> = &'a dyn Fn(SilenceProgress);
@@ -77,6 +79,7 @@ pub fn analyze_reader(
     let mut current_silence_sec = 0.0f64;
     let mut silence_start_sample: u64 = 0;
     let mut cuts: Vec<f64> = Vec::new();
+    let mut silence_segments: Vec<(f64, f64)> = Vec::new();
     let mut played_samples: u64 = 0;
     let mut decode_failed: Option<String> = None;
 
@@ -141,7 +144,12 @@ pub fn analyze_reader(
                 }
                 current_silence_sec += samples_in_block as f64 / sample_rate as f64;
             } else if current_silence_sec > 0.0 {
-                // 静音段结束：达标则取段中点切分。
+                // 静音段结束：记录段边界（供时间轴可视化），达标则取段中点切分。
+                silence_segments.push((
+                    silence_start_sample as f64 / sample_rate as f64,
+                    (silence_start_sample as f64 + current_silence_sec * sample_rate as f64)
+                        / sample_rate as f64,
+                ));
                 if current_silence_sec >= params.min_silence_sec {
                     let midpoint =
                         silence_start_sample as f64 + current_silence_sec * sample_rate as f64 / 2.0;
@@ -183,6 +191,8 @@ pub fn analyze_reader(
 
 
     let (tracks, mut warnings) = build_tracks(&cuts, params.min_track_sec, total_duration_sec);
+    let report = build_silence_report(&silence_segments, params.min_silence_sec);
+    warnings.extend(report.warnings);
     if total_sec <= 0.0 {
         warnings.push("音频未提供总时长信息，以解码结果为准".into());
     }
@@ -197,7 +207,41 @@ pub fn analyze_reader(
         artist: None,
         total_duration_sec,
         warnings,
+        silence: Some(report.segments),
     })
+}
+
+/// 静音段检测报告（segments 供前端时间轴可视化；warnings 提示误切分风险）。
+#[derive(Debug, Default)]
+struct SilenceReport {
+    segments: Vec<SilenceSegment>,
+    warnings: Vec<String>,
+}
+
+fn build_silence_report(segments: &[(f64, f64)], min_silence_sec: f64) -> SilenceReport {
+    let mut report = SilenceReport::default();
+    let mut used = 0usize;
+    for &(start, end) in segments {
+        let duration = end - start;
+        if duration < min_silence_sec {
+            report.warnings.push(format!(
+                "检测到 {:.0}s–{:.0}s 处的短静音（{:.1}s，不足最短静音时长），未作为切分点",
+                start, end, duration
+            ));
+            continue;
+        }
+        used += 1;
+        report.segments.push(SilenceSegment {
+            start_sec: start,
+            end_sec: end,
+        });
+    }
+    if used > 0 {
+        report.warnings.push(format!(
+            "共标记 {used} 个静音段；若曲目内部误切分，可调整分轨参数（调高静音阈值或缩短最短静音时长）后重新分轨"
+        ));
+    }
+    report
 }
 
 /// 参数合法性收敛（负值/零值回退默认，避免除零或永不触发）。
@@ -607,6 +651,28 @@ mod tests {
         )
         .unwrap_err();
         assert_eq!(err, "任务已取消");
+    }
+
+    #[test]
+    fn 静音段报告_短静音给警告达标段入列() {
+        // 3 段：1s（短，不足 2s）+ 3s（达标）+ 1.5s（短）。
+        let segments = vec![(5.0, 6.0), (10.0, 13.0), (20.0, 21.5)];
+        let report = build_silence_report(&segments, 2.0);
+        assert_eq!(report.segments.len(), 1, "仅达标段入列");
+        assert_eq!(report.segments[0].start_sec, 10.0);
+        assert_eq!(report.segments[0].end_sec, 13.0);
+        assert_eq!(report.warnings.len(), 3, "2 条短静音警告 + 1 条汇总提示");
+        assert!(report.warnings[0].contains("短静音"));
+        assert!(report.warnings.iter().any(|w| w.contains("共标记 1 个静音段")));
+    }
+
+    #[test]
+    fn 静音段报告_无达标段时仅短静音警告() {
+        let segments = vec![(1.0, 1.5)];
+        let report = build_silence_report(&segments, 2.0);
+        assert!(report.segments.is_empty());
+        assert_eq!(report.warnings.len(), 1);
+        assert!(report.warnings[0].contains("短静音"));
     }
 
     /// 集成对照：对验收素材 WAV 做静音分轨，与 CUE 时间轴逐曲误差 <2s

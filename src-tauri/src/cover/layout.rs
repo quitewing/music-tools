@@ -464,6 +464,7 @@ mod tests {
             artist: None,
             total_duration_sec: 581.0,
             warnings: vec![],
+            silence: None,
         }
     }
 
@@ -514,6 +515,7 @@ mod tests {
             artist: Some("童安格".into()),
             total_duration_sec: durations.iter().sum(),
             warnings: vec![],
+            silence: None,
         }
     }
 

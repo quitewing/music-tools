@@ -94,6 +94,18 @@ pub struct TrackListResult {
     pub artist: Option<String>,
     pub total_duration_sec: f64,
     pub warnings: Vec<String>,
+    /// 静音分轨检测结果（仅 source=silence 的歌单有值）：达标静音段列表，
+    /// 供前端时间轴可视化；CUE 解析结果为 None。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub silence: Option<Vec<SilenceSegment>>,
+}
+
+/// 检测到的静音段（秒）。
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SilenceSegment {
+    pub start_sec: f64,
+    pub end_sec: f64,
 }
 
 /// 封面图片裁剪参数。
@@ -459,6 +471,7 @@ mod tests {
             artist: None,
             total_duration_sec: 0.0,
             warnings: vec!["末曲时长为推算值".into()],
+            silence: None,
         };
         let value = serde_json::to_value(&result).unwrap();
         assert!(value.get("albumTitle").is_none());
