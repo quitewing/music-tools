@@ -4,15 +4,21 @@ import {
   buildCoverLayout,
   customCoverLayout,
   defaultCoverLayout,
+  pickFiles,
   previewCover,
   toBridgeError,
 } from "../api/bridge";
-import type { BridgeError, CoverElement, CoverLayout } from "../api/types";
+import type { BridgeError, CoverElement, CoverLayout, TrackListResult } from "../api/types";
+import { getConfig, applyDesignAdvise } from "../api/bridge";
+import AI设计建议弹窗 from "../components/AI设计建议弹窗";
 import { 使用项目 } from "../state/项目";
 
 type 版面 = "front" | "back" | "spine";
 
 const 版面名: Record<版面, string> = { front: "正面封面", back: "内折页/曲目单", spine: "书脊" };
+
+/** 支持的封面图扩展名 */
+const 图片后缀 = /\.(jpe?g|png|webp)$/i;
 
 /** 不可变更新某个面的元素列表 */
 function 更新面元素(
@@ -29,6 +35,7 @@ function 更新面元素(
 export default function 封面设计() {
   const 导航 = useNavigate();
   const { 项目, 更新歌单, 立即保存 } = 使用项目();
+  const 保存状态 = 使用项目((s) => s.保存状态);
   const [布局, 布局set] = useState<CoverLayout | null>(null);
   const [svg, svgset] = useState<string>("");
   const [当前版面, 当前版面set] = useState<版面>("front");
@@ -39,6 +46,75 @@ export default function 封面设计() {
   const [轨道不同步, 轨道不同步set] = useState(false);
   const 防抖 = useRef<ReturnType<typeof setTimeout> | null>(null);
   const 上次歌单 = useRef<string | null>(null);
+
+  /* ---------- AI 设计建议（T2.5） ---------- */
+  const [AI弹窗, AI弹窗set] = useState(false);
+  const [AI可用, AI可用set] = useState(false);
+  const [AI错误, AI错误set] = useState<BridgeError | null>(null);
+  const [AI警告, AI警告set] = useState<string[]>([]);
+  /** 应用前的 歌单/布局 快照（撤销恢复用） */
+  const [AI可撤销, AI可撤销set] = useState(false);
+  const 撤销快照 = useRef<{ 布局: CoverLayout; 歌单: TrackListResult } | null>(null);
+
+  useEffect(() => {
+    let 取消 = false;
+    void getConfig()
+      .then((view) => {
+        if (取消) return;
+        const { llm } = view.config;
+        AI可用set(llm.enabled && llm.baseUrl.trim() !== "" && llm.model.trim() !== "");
+      })
+      .catch(() => {
+        if (!取消) AI可用set(false);
+      });
+    return () => {
+      取消 = true;
+    };
+  }, []);
+
+  /**
+   * 当前书脊文案（书脊面第一个文本元素，去掉换行）。
+   * 空格保留：布局生成时把「专辑名 · 歌手」逐字竖排（每字一行），
+   * 去掉换行后自然还原为「专辑名 · 歌手」原文，用于与模型返回对比。
+   */
+  const 当前书脊文案 = useMemo(() => {
+    if (!布局) return "";
+    const 元素 = 布局.faces.spine.elements.find((e) => "text" in e);
+    return 元素 && "text" in 元素 ? (元素 as { text: string }).text.replace(/\n/g, "") : "";
+  }, [布局]);
+
+  /** 应用勾选的设计建议（后端解析 + 落地；先存快照供撤销） */
+  const 应用建议 = useCallback(
+    async (勾选: { sides: boolean; spine: boolean }, 响应: string) => {
+      if (!布局 || !项目?.trackList) return;
+      AI错误set(null);
+      AI警告set([]);
+      try {
+        撤销快照.current = { 布局, 歌单: 项目.trackList };
+        const 结果 = await applyDesignAdvise(布局, 项目.trackList, 响应, 勾选.sides, 勾选.spine);
+        布局set(结果.layout);
+        if (勾选.sides) 更新歌单(结果.trackList);
+        AI警告set(结果.warnings);
+        AI可撤销set(true);
+        AI弹窗set(false);
+      } catch (error) {
+        AI错误set(toBridgeError(error));
+        撤销快照.current = null;
+      }
+    },
+    [布局, 项目?.trackList, 更新歌单],
+  );
+
+  /** 撤销上一次建议应用（恢复快照） */
+  const 撤销建议 = useCallback(() => {
+    const 快照 = 撤销快照.current;
+    if (!快照) return;
+    布局set(快照.布局);
+    if (项目) 更新歌单(快照.歌单);
+    撤销快照.current = null;
+    AI可撤销set(false);
+    AI警告set([]);
+  }, [项目, 更新歌单]);
 
   /** 布局变化 → 300ms 防抖重新预览 + 800ms 防抖自动保存到项目 */
   useEffect(() => {
@@ -68,45 +144,49 @@ export default function 封面设计() {
     return () => clearTimeout(定时器);
   }, [布局, 项目, 立即保存]);
 
-  /** 进入页面：用歌单 + 封面图生成初始布局 */
-  const 初始化 = useCallback(async () => {
-    错误set(null);
-    try {
-      if (项目?.trackList) {
-        const cover = 项目.import.images.find((p) => /cover/i.test(p)) ?? 项目.import.images[0];
-        const { layout, trackList } = await buildCoverLayout(
-          项目.trackList,
-          项目.import.images.length > 0 ? cover : undefined,
-        );
-        布局set(layout);
-        轨道不同步set(false);
-        // A/B 面写回歌单（曲目联动）
-        更新歌单(trackList);
-        const 新签名 = `${JSON.stringify(trackList.tracks)}|${JSON.stringify([trackList.albumTitle, trackList.artist])}`;
-        上次歌单.current = 新签名;
-        console.debug("[封面] 初始化完成", {
-          入参专辑: 项目.trackList.albumTitle,
-          入参歌手: 项目.trackList.artist,
-          返回专辑: trackList.albumTitle,
-          返回歌手: trackList.artist,
-          签名一致: 新签名 === `${JSON.stringify(项目.trackList.tracks)}|${JSON.stringify([项目.trackList.albumTitle, 项目.trackList.artist])}`,
-        });
-      } else {
-        布局set(await defaultCoverLayout());
+  /**
+   * 进入页面：用歌单 + 封面图生成初始布局。
+   * `覆盖封面图`：重新生成时保留用户手动选择的封面图（生成布局默认只认
+   * 项目导入的素材图，手动图会被丢弃）；传入 "清除" 表示用户主动重置、不留图。
+   */
+  const 初始化 = useCallback(
+    async (覆盖封面图?: string) => {
+      错误set(null);
+      try {
+        if (项目?.trackList) {
+          const 导入图 = 项目.import.images.find((p) => /cover/i.test(p)) ?? 项目.import.images[0];
+          const 封面 =
+            覆盖封面图 === "清除"
+              ? undefined
+              : (覆盖封面图 ?? 导入图);
+          const { layout, trackList } = await buildCoverLayout(
+            项目.trackList,
+            项目.import.images.length > 0 || 覆盖封面图 ? 封面 : undefined,
+          );
+          布局set(layout);
+          轨道不同步set(false);
+          // A/B 面写回歌单（曲目联动）
+          更新歌单(trackList);
+          const 新签名 = `${JSON.stringify(trackList.tracks)}|${JSON.stringify([trackList.albumTitle, trackList.artist])}`;
+          上次歌单.current = 新签名;
+        } else {
+          布局set(await defaultCoverLayout());
+        }
+      } catch (error) {
+        错误set(toBridgeError(error));
       }
-    } catch (error) {
-      错误set(toBridgeError(error));
-    }
-  }, [项目, 更新歌单]);
+    },
+    [项目, 更新歌单],
+  );
 
   useEffect(() => {
     if (!布局 && 项目) {
       if (项目.coverLayout && 项目.trackList) {
-        // 已有保存的布局（含自定义尺寸）→ 先恢复，再由下方同步检测决定是否重新生成。
-        // 注意：不能在这里无条件恢复——若歌单在保存布局之后又被改过（AI 推断/手动编辑），
-        // 必须用最新歌单重新生成，否则封面永远停留在旧内容。
+        // 已有保存的布局（含自定义尺寸/手动封面图）→ 恢复并以其为歌单签名基准，
+        // 歌单未变时不再重新生成（重新生成会丢掉手动选择的封面图与元素调整）；
+        // 歌单变过时由下方同步检测触发重建（重建时保留手动封面图，见 初始化）。
         布局set(项目.coverLayout);
-        上次歌单.current = ""; // 强制下方同步检测在首次渲染时比对并可能重新生成
+        上次歌单.current = `${JSON.stringify(项目.trackList.tracks)}|${JSON.stringify([项目.trackList.albumTitle, 项目.trackList.artist])}`;
       } else if (项目.coverLayout) {
         布局set(项目.coverLayout);
       } else {
@@ -117,7 +197,8 @@ export default function 封面设计() {
 
   /**
    * 歌单在别的页面被改过（AI 推断/手动编辑曲名、专辑名、歌手）→ 自动重新生成布局。
-   * 保留用户已手动调整过的布局尺寸（自定义尺寸场景），仅刷新文本内容元素。
+   * 重建时保留当前布局中的封面图（手动选择或导入素材）；用户主动「重置布局」
+   * 则回到默认（导入素材图），传 "清除" 可彻底不留图。
    */
   useEffect(() => {
     if (!布局 || !项目?.trackList) return;
@@ -128,7 +209,8 @@ export default function 封面设计() {
     // 与当前歌单不一致说明保存的布局已过时，应重新生成。
     if (上次歌单.current !== 签名) {
       轨道不同步set(true);
-      void 初始化();
+      const 现有图 = 布局.faces.front.elements.find((e) => e.kind === "image");
+      void 初始化(现有图 && "src" in 现有图 ? (现有图 as { src: string }).src : undefined);
     }
   }, [项目?.trackList, 布局, 初始化]);
 
@@ -179,6 +261,48 @@ export default function 封面设计() {
     );
     选中下标set(元素列表.length);
   }, [布局, 当前版面, 元素列表.length]);
+
+  /**
+   * 选择封面图并放到正面（T2.5 后续改进）：位置/大小由系统固定——
+   * 与 layout_from_track_list 同口径（标题区以下、左右留 4mm、距底 4mm），
+   * 与上方文字协调。已有封面图则替换源（不堆积）；正面没有图元素时新增。
+   */
+  const [选图中, 选图中set] = useState(false);
+  const 选择封面图 = useCallback(async () => {
+    if (!布局 || 选图中) return;
+    选图中set(true);
+    错误set(null);
+    try {
+      const 路径们 = await pickFiles();
+      const 图片 = 路径们?.find((p) => 图片后缀.test(p));
+      if (!图片) return; // 用户取消或没选图片
+      布局set(更新面元素(布局, "front", (elements) => {
+        const { wMm, hMm } = 布局.faces.front;
+        // 标题区底部位置：与 layout_from_track_list 同口径——取正面第一个
+        // 文本元素（专辑名）的字号推算单行标题区高度，保证图片与文字协调。
+        const 标题 = elements.find((e) => e.kind === "text");
+        const 标题字号 = 标题 && "fontSizeMm" in 标题 ? (标题 as { fontSizeMm: number }).fontSizeMm : 8.0;
+        const 标题区底 = 10.0 + 标题字号 * 1.35 + 7.0;
+        // 固定位置/大小：标题区以下，左右留 4mm、距底 4mm。
+        const 固定 = { x: 4.0, y: 标题区底, w: wMm - 8.0, h: hMm - 标题区底 - 4.0 };
+        const 图元素 = elements.find((e) => e.kind === "image");
+        if (图元素 && 图元素.kind === "image") {
+          return elements.map((e) =>
+            e.kind === "image" ? { ...e, src: 图片, ...固定 } : e,
+          );
+        }
+        return [
+          ...elements,
+          { kind: "image", src: 图片, ...固定, crop: { offsetX: 0, offsetY: 0, scale: 1 } },
+        ];
+      }));
+      当前版面set("front");
+    } catch (error) {
+      错误set(toBridgeError(error));
+    } finally {
+      选图中set(false);
+    }
+  }, [布局, 选图中]);
 
   const 删除选中 = useCallback(() => {
     if (!布局 || 选中下标 === null) return;
@@ -250,10 +374,19 @@ export default function 封面设计() {
     }
   }, [项目, 布局, 立即保存]);
 
-  const 保存并返回 = useCallback(async () => {
+  const [保存成功, 保存成功set] = useState(false);
+  const 保存成功定时器 = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  /** 手动保存：成功后留在本页并给出明确反馈（失败不跳转、显示错误） */
+  const 手动保存 = useCallback(async () => {
     await 保存布局();
-    导航("/歌单核对");
-  }, [保存布局, 导航]);
+    const { 保存状态: 状态 } = 使用项目.getState();
+    if (状态 === "saved") {
+      保存成功set(true);
+      if (保存成功定时器.current) clearTimeout(保存成功定时器.current);
+      保存成功定时器.current = setTimeout(() => 保存成功set(false), 2500);
+    }
+  }, [保存布局]);
 
   const 总宽mm = 布局
     ? 布局.faces.back.wMm + 布局.faces.spine.wMm + 布局.faces.front.wMm + 布局.bleedMm * 2
@@ -279,16 +412,29 @@ export default function 封面设计() {
           <button className="btn" onClick={() => 导航("/歌单核对")}>
             ← 返回歌单
           </button>
-          <button className="btn" disabled={!布局} onClick={() => void 初始化()}>
+          <button
+            className="btn"
+            disabled={!布局}
+            title="回到默认布局（封面图回到导入素材图；没有素材图则无图）"
+            onClick={() => void 初始化("清除")}
+          >
             ↺ 重置布局
-          </button>
-          <button className="btn primary" onClick={() => void 保存并返回()}>
-            保存布局 →
           </button>
           <button
             className="btn primary"
+            disabled={保存状态 === "saving"}
+            onClick={() => void 手动保存()}
+          >
+            {保存状态 === "saving" ? "保存中…" : "保存布局"}
+          </button>
+          <button
+            className="btn primary"
+            disabled={保存状态 === "saving"}
             onClick={async () => {
               await 保存布局();
+              const { 保存状态: 状态, 错误: 错误项 } = 使用项目.getState();
+              // 保存失败时不跳转（留在本页修好再走），成功才去导出。
+              if (状态 === "error" || 错误项) return;
               导航("/导出");
             }}
           >
@@ -300,6 +446,11 @@ export default function 封面设计() {
       {错误 && (
         <div className="banner error" style={{ marginBottom: 14 }}>
           [{错误.code}] {错误.message}
+        </div>
+      )}
+      {保存成功 && (
+        <div className="banner info" style={{ marginBottom: 14 }}>
+          ✓ 布局与封面图已保存，下次进入本项目会自动恢复。
         </div>
       )}
       {轨道不同步 && (
@@ -415,6 +566,22 @@ export default function 封面设计() {
                 />
                 显示出血 / 折线标记
               </label>
+              <div className="field" style={{ marginTop: 10, marginBottom: 0 }}>
+                <label>封面图</label>
+                <div className="row" style={{ gap: 8 }}>
+                  <button
+                    className="btn sm"
+                    disabled={选图中}
+                    title="选择一张图片作为正面封面图；位置与大小由系统固定，与标题文字协调"
+                    onClick={() => void 选择封面图()}
+                  >
+                    {选图中 ? "选择中…" : "🖼 选择封面图…"}
+                  </button>
+                </div>
+                <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>
+                  放在正面标题区以下、撑满剩余区域（固定位置/大小）；重复选择会替换当前封面图。
+                </div>
+              </div>
             </div>
 
             <div className="card" style={{ marginBottom: 12 }}>
@@ -647,6 +814,59 @@ export default function 封面设计() {
             )}
           </div>
         </div>
+      )}
+
+      {/* AI 设计建议卡片（参考原型 05：建议 + 逐条选择 + 撤销） */}
+      {布局 && (
+        <div className="card" style={{ marginTop: 14 }}>
+          <h2>✨ AI 设计建议</h2>
+          {AI错误 && (
+            <div className="banner error" style={{ marginBottom: 8 }}>
+              [{AI错误.code}] {AI错误.message}
+            </div>
+          )}
+          {AI警告.length > 0 && (
+            <div className="banner warn" style={{ marginBottom: 8 }}>
+              {AI警告.map((w, i) => (
+                <div key={i}>⚠ {w}</div>
+              ))}
+            </div>
+          )}
+          <div className="muted" style={{ fontSize: 12, marginBottom: 8 }}>
+            由大模型给出 A/B 面拆分与书脊文案建议，逐条确认后应用；建议仅文本信息发送至大模型，
+            采纳前不会改动布局。
+          </div>
+          <div className="row" style={{ gap: 8 }}>
+            <button
+              className="btn primary sm"
+              disabled={!AI可用 || !项目?.trackList || 项目.trackList.tracks.length === 0}
+              title={
+                AI可用
+                  ? "获取大模型设计建议（结果需逐条确认）"
+                  : "大模型未启用或未完成配置，请在「设置」中开启"
+              }
+              onClick={() => {
+                AI错误set(null);
+                AI弹窗set(true);
+              }}
+            >
+              查看并逐条选择…
+            </button>
+            <button className="btn sm" disabled={!AI可撤销} onClick={撤销建议}>
+              ↩ 撤销上次建议
+            </button>
+          </div>
+        </div>
+      )}
+
+      {AI弹窗 && 布局 && 项目?.trackList && (
+        <AI设计建议弹窗
+          trackList={项目.trackList}
+          当前书脊文案={当前书脊文案}
+          规格={布局.template === "jcard" ? "磁带标准 J 卡（三折页）" : "自定义尺寸 J 卡"}
+          onCancel={() => AI弹窗set(false)}
+          onApply={(勾选, 响应) => void 应用建议(勾选, 响应)}
+        />
       )}
     </div>
   );

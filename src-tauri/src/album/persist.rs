@@ -139,6 +139,46 @@ pub fn touch_recent(projects_dir: &Path, state: &AlbumState) -> Result<(), Strin
     write_json_atomic(&projects_dir.join("recent.json"), &entries)
 }
 
+/// 删除项目（用户主动操作，二次确认在前端）：
+/// - 删除 projects/<id>/ 整个目录（project.json/.bak/assets 全部素材副本）；
+/// - 从 recent.json 与 importer 的 index.json 移除对应条目
+///   （index.json 移除后，重新导入同一文件夹会建新项目而非复用旧 id）。
+/// 返回是否实际删除了目录（项目目录不存在时返回 false，索引仍会清理）。
+pub fn delete_project(projects_dir: &Path, project_id: &str) -> Result<bool, String> {
+    // 防御：项目 id 必须是单段目录名（导入生成的 id 形如 "<时间戳>-<文件夹名>"，
+    // 不含路径分隔符；拒绝任何含 / 或 .. 的输入，杜绝越界删除）。
+    if project_id.is_empty() || project_id.contains('/') || project_id.contains('\\') || project_id == ".." {
+        return Err(format!("非法的项目标识：{project_id}"));
+    }
+    let dir = projects_dir.join(project_id);
+    let existed = dir.exists();
+    if existed {
+        fs::remove_dir_all(&dir).map_err(|e| format!("删除项目目录失败：{e}"))?;
+    }
+    // 清理最近项目索引。
+    let mut recent = read_recent(projects_dir);
+    let before = recent.len();
+    recent.retain(|e| e.project_id != project_id);
+    if recent.len() != before {
+        write_json_atomic(&projects_dir.join("recent.json"), &recent)?;
+    }
+    // 清理导入索引（sourceFolder→projectId 复用映射）。
+    let index_path = projects_dir.join("index.json");
+    if let Ok(text) = fs::read_to_string(&index_path) {
+        if let Ok(mut entries) = serde_json::from_str::<Vec<serde_json::Value>>(&text) {
+            let before = entries.len();
+            entries.retain(|e| e.get("projectId").and_then(|v| v.as_str()) != Some(project_id));
+            if entries.len() != before {
+                let out = serde_json::to_string_pretty(&entries)
+                    .map_err(|e| format!("序列化项目索引失败：{e}"))?;
+                fs::write(&index_path, out)
+                    .map_err(|e| format!("写入项目索引失败：{e}"))?;
+            }
+        }
+    }
+    Ok(existed)
+}
+
 /// 导入时写入的 project.json 最小骨架（无歌单；T1.4 起由 save_project 写完整状态，
 /// 本函数用于 importer 在导入阶段落一个占位文件，保证项目目录立即存在）。
 pub fn write_project_skeleton(
@@ -347,6 +387,52 @@ mod tests {
             .map(|e| e.file_name().to_string_lossy().to_string())
             .collect();
         assert!(!names.iter().any(|n| n.ends_with(".tmp")));
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn 删除项目_目录与两份索引均被清理() {
+        let dir = temp_dir("delete");
+        let mut state = sample_state("p-del");
+        save_project(&dir, &mut state).unwrap();
+        state.updated_at_ms = 5;
+        touch_recent(&dir, &state).unwrap();
+        // 造一个 importer 的 index.json（projectId 字段为 camelCase）。
+        fs::write(
+            dir.join("index.json"),
+            r#"[{"projectId":"p-del","sourceFolder":"/src/album"},{"projectId":"p-keep","sourceFolder":"/src/other"}]"#,
+        )
+        .unwrap();
+
+        let existed = delete_project(&dir, "p-del").unwrap();
+        assert!(existed);
+        assert!(!dir.join("p-del").exists(), "项目目录应被删除");
+        assert!(read_recent(&dir).iter().all(|e| e.project_id != "p-del"));
+        let index: Vec<serde_json::Value> =
+            serde_json::from_str(&fs::read_to_string(dir.join("index.json")).unwrap()).unwrap();
+        assert_eq!(index.len(), 1);
+        assert_eq!(index[0]["projectId"], "p-keep");
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn 删除项目_目录不存在仍清理索引() {
+        let dir = temp_dir("delete-missing");
+        let mut state = sample_state("p-gone");
+        state.updated_at_ms = 7;
+        touch_recent(&dir, &state).unwrap();
+        let existed = delete_project(&dir, "p-gone").unwrap();
+        assert!(!existed);
+        assert!(read_recent(&dir).is_empty());
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn 删除项目_非法id被拒绝() {
+        let dir = temp_dir("delete-bad");
+        for bad in ["", "..", "../escape", "a/b", "a\\b"] {
+            assert!(delete_project(&dir, bad).is_err(), "应拒绝 {bad:?}");
+        }
         fs::remove_dir_all(&dir).unwrap();
     }
 }
