@@ -82,7 +82,15 @@ export default function 封面设计() {
         轨道不同步set(false);
         // A/B 面写回歌单（曲目联动）
         更新歌单(trackList);
-        上次歌单.current = `${JSON.stringify(trackList.tracks)}|${JSON.stringify([trackList.albumTitle, trackList.artist])}`;
+        const 新签名 = `${JSON.stringify(trackList.tracks)}|${JSON.stringify([trackList.albumTitle, trackList.artist])}`;
+        上次歌单.current = 新签名;
+        console.debug("[封面] 初始化完成", {
+          入参专辑: 项目.trackList.albumTitle,
+          入参歌手: 项目.trackList.artist,
+          返回专辑: trackList.albumTitle,
+          返回歌手: trackList.artist,
+          签名一致: 新签名 === `${JSON.stringify(项目.trackList.tracks)}|${JSON.stringify([项目.trackList.albumTitle, 项目.trackList.artist])}`,
+        });
       } else {
         布局set(await defaultCoverLayout());
       }

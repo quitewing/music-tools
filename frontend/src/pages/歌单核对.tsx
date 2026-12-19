@@ -38,7 +38,7 @@ function 重编号(tracks: Track[]): Track[] {
 /** 歌单核对页（T1.4 可编辑，参考原型 03） */
 export default function 歌单核对() {
   const 导航 = useNavigate();
-  const { 项目, 保存状态, 错误, 警告, 从导入初始化, 更新歌单, 清除错误 } = 使用项目();
+  const { 项目, 保存状态, 错误, 警告, 从导入初始化, 更新歌单, 立即保存, 清除错误 } = 使用项目();
   const [解析错误, 解析错误set] = useState<BridgeError | null>(null);
   const [忙碌, 忙碌set] = useState(false);
   const [删除确认, 删除确认set] = useState<string | null>(null);
@@ -381,7 +381,20 @@ export default function 歌单核对() {
           <button
             className="btn primary"
             disabled={!歌单 || 曲目.length === 0}
-            onClick={() => 导航("/封面设计")}
+            onClick={() => {
+              // 封面布局生成读取的是歌单字段（albumTitle/artist），
+              // 而分轨结果本身不含这两个字段（页面上的显示值来自文件名解析回退）。
+              // 跳转前把显示值写回歌单字段并立即保存，避免封面显示「未命名专辑」。
+              if (!歌单) return;
+              let 提交值 = 歌单;
+              const 专辑 = (显示专辑名 ?? "").trim();
+              const 歌手 = (显示歌手 ?? "").trim();
+              if (专辑 && 专辑 !== (歌单.albumTitle ?? "")) 提交值 = { ...提交值, albumTitle: 专辑 };
+              if (歌手 && 歌手 !== (歌单.artist ?? "")) 提交值 = { ...提交值, artist: 歌手 };
+              if (提交值 !== 歌单) 更新歌单(提交值);
+              void 立即保存();
+              导航("/封面设计");
+            }}
           >
             确认歌单，去设计封面 →
           </button>
