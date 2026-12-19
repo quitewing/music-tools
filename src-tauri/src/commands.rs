@@ -730,10 +730,16 @@ pub async fn llm_suggest(
         }
     };
 
+    // 曲目场景追求确定性（回忆型任务），温度压到 0.1 以下减少"发挥"；
+    // 其余场景（设计建议等）沿用用户配置。
+    let 温度 = match scene.as_str() {
+        "track-infer" | "track-clean" => llm.temperature.min(0.1),
+        _ => llm.temperature,
+    };
     let 请求 = crate::llm::client::ChatRequest {
         model: llm.model.clone(),
         messages: 消息,
-        temperature: llm.temperature,
+        temperature: 温度,
     };
 
     // 流式转发：增量 → llm://token；完成 → llm://done；失败 → llm://error。
