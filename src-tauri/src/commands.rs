@@ -544,3 +544,72 @@ mod tests {
         assert_eq!(JobErrorCode::Audio.to_string(), "audio");
     }
 }
+
+/* ---------- 导出（T1.7，FR4） ---------- */
+
+/// 导出封面为 PNG/JPG/PDF（job://progress 上报进度，支持取消）。
+/// `albumTitle` 用于导出文件名；`outputPath` 为目录时按文件名规则生成。
+#[tauri::command]
+pub async fn export_cover(
+    app: tauri::AppHandle,
+    registry: tauri::State<'_, crate::AppState>,
+    layout: crate::album::model::CoverLayout,
+    options: crate::album::model::ExportOptions,
+    album_title: Option<String>,
+) -> Result<crate::album::model::ExportResult, BridgeError> {
+    let job_id = format!("export-{}", uuid_like());
+    let cancelled = registry.jobs.register(&job_id);
+    emit_progress_kind(&app, &job_id, "export", 0.1, "正在光栅化封面…");
+    let outcome = tauri::async_runtime::spawn_blocking(move || {
+        if cancelled.load(Ordering::SeqCst) {
+            return Err("任务已取消".to_string());
+        }
+        crate::export::export_cover(&layout, &options, album_title.as_deref())
+    })
+    .await;
+    registry.jobs.unregister(&job_id);
+    emit_progress_kind(&app, &job_id, "export", 0.9, "正在写出文件…");
+    match outcome {
+        Ok(Ok(result)) => {
+            let _ = app.emit(
+                "job://done",
+                JobDonePayload {
+                    job_id,
+                    result: serde_json::to_value(&result).expect("序列化"),
+                },
+            );
+            Ok(result)
+        }
+        Ok(Err(message)) => {
+            let error = BridgeError::new(JobErrorCode::Export.to_string(), message);
+            let _ = app.emit(
+                "job://error",
+                JobErrorPayload {
+                    job_id,
+                    error: error.clone(),
+                },
+            );
+            Err(error)
+        }
+        Err(e) => Err(to_bridge_error(e)),
+    }
+}
+
+/// 带 kind 的进度事件（demo_job 用 emit_progress 固定 kind="demo"）。
+fn emit_progress_kind(
+    app: &tauri::AppHandle,
+    job_id: &str,
+    kind: &str,
+    progress: f64,
+    message: &str,
+) {
+    let _ = app.emit(
+        "job://progress",
+        JobProgressPayload {
+            job_id: job_id.to_string(),
+            kind: kind.to_string(),
+            progress,
+            message: Some(message.to_string()),
+        },
+    );
+}

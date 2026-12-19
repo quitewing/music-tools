@@ -6,6 +6,8 @@ import type {
   AppConfig,
   BridgeError,
   CoverLayout,
+  ExportOptions,
+  ExportResult,
   DemoJobRequest,
   DemoJobResult,
   ImportResult,
@@ -248,4 +250,15 @@ export function buildCoverLayout(
     trackList,
     coverPath: coverPath ?? null,
   });
+}
+
+/* ---------- 导出（T1.7，FR4） ---------- */
+
+/** 导出封面为 PNG/JPG/PDF（outputPath 为目录时按文件名规则生成） */
+export function exportCover(
+  layout: CoverLayout,
+  options: ExportOptions,
+  albumTitle?: string,
+): Promise<ExportResult> {
+  return invokeCmd<ExportResult>("export_cover", { layout, options, albumTitle: albumTitle ?? null });
 }

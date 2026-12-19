@@ -53,7 +53,8 @@ pub fn run() {
             commands::default_cover_layout,
             commands::custom_cover_layout,
             commands::preview_cover,
-            commands::build_cover_layout
+            commands::build_cover_layout,
+            commands::export_cover
         ])
         .plugin(tauri_plugin_dialog::init())
         .run(tauri::generate_context!())

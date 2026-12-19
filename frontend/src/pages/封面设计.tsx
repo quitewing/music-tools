@@ -156,14 +156,19 @@ export default function 封面设计() {
     }
   }, []);
 
-  const 保存并返回 = useCallback(async () => {
+  /** 保存布局到项目（不跳转） */
+  const 保存布局 = useCallback(async () => {
     if (项目 && 布局) {
       // 布局纳入 project.json 持久化
       使用项目.setState({ 项目: { ...项目, coverLayout: 布局 } });
       await 立即保存();
     }
+  }, [项目, 布局, 立即保存]);
+
+  const 保存并返回 = useCallback(async () => {
+    await 保存布局();
     导航("/歌单核对");
-  }, [项目, 布局, 立即保存, 导航]);
+  }, [保存布局, 导航]);
 
   const 总宽mm = 布局
     ? 布局.faces.back.wMm + 布局.faces.spine.wMm + 布局.faces.front.wMm + 布局.bleedMm * 2
@@ -194,6 +199,15 @@ export default function 封面设计() {
           </button>
           <button className="btn primary" onClick={() => void 保存并返回()}>
             保存布局 →
+          </button>
+          <button
+            className="btn primary"
+            onClick={async () => {
+              await 保存布局();
+              导航("/导出");
+            }}
+          >
+            下一步：导出打印 →
           </button>
         </div>
       </div>
