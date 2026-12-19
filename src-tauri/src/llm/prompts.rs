@@ -12,18 +12,25 @@ use crate::llm::client::ChatMessage;
 
 /// 渲染 track-infer 场景消息（系统模板 + 用户数据 JSON）。
 /// 输入：歌手/专辑名/年份/曲目数线索；输出要求：JSON 字符串数组。
-pub fn track_infer(歌手: &str, 专辑名: &str, 年份: Option<&str>, 曲目数线索: Option<u32>) -> Vec<ChatMessage> {
-    let 系统 = r#"你是一个音乐专辑资料助手。根据用户提供的专辑信息，推断这张专辑的曲目名称列表。
+pub fn track_infer(
+    歌手: &str,
+    专辑名: &str,
+    年份: Option<&str>,
+    文件名: Option<&str>,
+    时间轴: &[f64],
+) -> Vec<ChatMessage> {
+    let 系统 = r#"你是一个音乐专辑资料助手。根据用户提供的专辑信息与静音分轨时间轴，推断这张专辑的曲目名称列表。
 要求：
 1. 只输出 JSON，不要任何解释文字或 markdown 代码围栏；
 2. 输出格式为字符串数组，例如 ["曲目一", "曲目二"]；
-3. 数组长度尽量与用户给出的曲目数线索一致；
+3. 数组长度必须与时间轴条目数一致（每个切分段一首）；
 4. 若无法确定某首曲名，用空字符串占位，不要编造与专辑明显无关的名字。"#;
     let 数据 = json!({
         "artist": 歌手,
         "album": 专辑名,
         "year": 年份,
-        "trackCountHint": 曲目数线索,
+        "fileName": 文件名,
+        "trackStartsSec": 时间轴,
     });
     vec![
         ChatMessage::system(系统),
@@ -79,14 +86,23 @@ mod tests {
 
     #[test]
     fn track_infer_模板_含占位替换与json约束() {
-        let 消息 = track_infer("童安格", "梦开始的地方", Some("1989"), Some(10));
+        let 消息 = track_infer(
+            "童安格",
+            "梦开始的地方",
+            Some("1989"),
+            Some("demo-album.wav"),
+            &[0.0, 281.0, 647.0],
+        );
         assert_eq!(消息.len(), 2);
         assert_eq!(消息[0].role, "system");
         assert!(消息[0].content.contains("只输出 JSON"));
+        assert!(消息[0].content.contains("时间轴条目数一致"));
         assert!(消息[1].content.contains("童安格"));
         assert!(消息[1].content.contains("梦开始的地方"));
         assert!(消息[1].content.contains("1989"));
-        assert!(消息[1].content.contains("10"));
+        assert!(消息[1].content.contains("demo-album.wav"));
+        assert!(消息[1].content.contains("281"));
+        assert!(消息[1].content.contains("647"));
     }
 
     #[test]

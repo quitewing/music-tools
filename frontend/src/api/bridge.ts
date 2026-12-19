@@ -232,6 +232,41 @@ export function llmSuggest(
   return invokeCmd<string>("llm_suggest", { scene, payload });
 }
 
+/** LLM 流式事件订阅（llm://token|done|error）。 */
+export interface LlmSubscription {
+  cancel: () => Promise<void>;
+}
+
+/**
+ * 订阅 LLM 流式事件。requestId 缺省时接收全部请求的 token
+ * （T2.4 场景：调用方在发起请求前订阅，同时只有一个进行中的建议请求）。
+ */
+export async function subscribeLlm(handlers: {
+  requestId?: string;
+  onToken?: (事件: { requestId: string; delta: string }) => void;
+  onDone?: (事件: { requestId: string; content: string }) => void;
+  onError?: (事件: { requestId: string; error: BridgeError }) => void;
+}): Promise<LlmSubscription> {
+  const matches = (id: string) => handlers.requestId === undefined || id === handlers.requestId;
+  const unlistens: UnlistenFn[] = [];
+  const add = async (name: string, handler: (payload: never) => void) => {
+    unlistens.push(
+      await listen(name, (event) => {
+        const payload = event.payload as { requestId: string };
+        if (matches(payload.requestId)) handler(event.payload as never);
+      }),
+    );
+  };
+  if (handlers.onToken) await add("llm://token", handlers.onToken as (payload: never) => void);
+  if (handlers.onDone) await add("llm://done", handlers.onDone as (payload: never) => void);
+  if (handlers.onError) await add("llm://error", handlers.onError as (payload: never) => void);
+  return {
+    cancel: async () => {
+      while (unlistens.length > 0) unlistens.pop()?.();
+    },
+  };
+}
+
 /* ---------- 项目持久化（T1.4，FR2-4） ---------- */
 
 /** 保存项目（原子写 + 备份轮转 + 最近项目索引更新） */

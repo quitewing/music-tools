@@ -119,3 +119,39 @@ async fn 未配置地址_返回不可用() {
     let 错误 = chat_stream("", "", &请求, |_| {}).await.unwrap_err();
     assert_eq!(错误.code, "llm_unavailable");
 }
+
+#[tokio::test]
+async fn 推断场景_mock返回十曲名_json可解析() {
+    // 模拟 DeepSeek 风格的 SSE：把 JSON 数组拆成多个增量下发。
+    let 曲名 = [
+        "梦开始的地方", "等我一起入梦", "今天的我", "六月四日", "耶利亚女郎",
+        "诀别", "我在黑夜里", "借我一点爱", "开阔的心", "我有多想你",
+    ];
+    let mut sse = String::new();
+    for (i, 名) in 曲名.iter().enumerate() {
+        let 片段 = if i == 0 {
+            format!("[\"{名}\"")
+        } else if i == 曲名.len() - 1 {
+            format!(", \"{名}\"]")
+        } else {
+            format!(", \"{名}\"")
+        };
+        sse.push_str(&format!(
+            "data: {{\"choices\":[{{\"delta\":{{\"content\":{}}}}}]}}\n\n",
+            serde_json::to_string(&片段).unwrap()
+        ));
+    }
+    sse.push_str("data: [DONE]\n\n");
+    let (base, _) = 启动mock(vec![("HTTP/1.1 200 OK", Box::leak(sse.into_boxed_str()))]);
+    let 请求 = ChatRequest {
+        model: "mock-model".into(),
+        messages: vec![ChatMessage::user("推断")],
+        temperature: 0.3,
+    };
+    let 输出 = chat_stream(&base, "sk-test", &请求, |_| {}).await.expect("应成功");
+    // 前端按同契约解析：字符串数组。
+    let 解析: Vec<String> = serde_json::from_str(输出.trim()).expect("JSON 应可解析");
+    assert_eq!(解析.len(), 10);
+    assert_eq!(解析[0], "梦开始的地方");
+    assert_eq!(解析[9], "我有多想你");
+}

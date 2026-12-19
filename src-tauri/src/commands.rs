@@ -680,11 +680,29 @@ pub async fn llm_suggest(
     // cover-advise/sides-split 留待 T2.5；此处统一走 prompts 渲染）。
     let 消息 = match scene.as_str() {
         "track-infer" => {
+            // 发送内容最小化：仅文件名/专辑/歌手/年份/时间轴（纯文本，不发音频）。
             let 歌手 = payload.get("artist").and_then(|v| v.as_str()).unwrap_or("").to_string();
             let 专辑 = payload.get("album").and_then(|v| v.as_str()).unwrap_or("").to_string();
             let 年份 = payload.get("year").and_then(|v| v.as_str()).map(|s| s.to_string());
-            let 曲目数 = payload.get("trackCountHint").and_then(|v| v.as_u64()).map(|n| n as u32);
-            crate::llm::prompts::track_infer(&歌手, &专辑, 年份.as_deref(), 曲目数)
+            let 文件名 = payload.get("fileName").and_then(|v| v.as_str()).map(|s| s.to_string());
+            let 时间轴: Vec<f64> = payload
+                .get("trackStartsSec")
+                .and_then(|v| v.as_array())
+                .map(|arr| arr.iter().filter_map(|v| v.as_f64()).collect())
+                .unwrap_or_default();
+            if 时间轴.is_empty() {
+                return Err(BridgeError::new(
+                    JobErrorCode::Llm.to_string(),
+                    "缺少分轨时间轴（需要先完成静音分轨）",
+                ));
+            }
+            crate::llm::prompts::track_infer(
+                &歌手,
+                &专辑,
+                年份.as_deref(),
+                文件名.as_deref(),
+                &时间轴,
+            )
         }
         "track-clean" => {
             let 标题: Vec<String> = payload

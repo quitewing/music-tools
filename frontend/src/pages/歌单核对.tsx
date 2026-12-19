@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { analyzeSilence, cancelJob, parseCue, subscribeJob, toBridgeError } from "../api/bridge";
+import {
+  analyzeSilence,
+  cancelJob,
+  getConfig,
+  parseCue,
+  subscribeJob,
+  toBridgeError,
+} from "../api/bridge";
 import type {
   BridgeError,
   JobProgressPayload,
@@ -13,6 +20,7 @@ import { 格式化分秒, 格式化时长 } from "../utils/时间";
 import { 默认分轨参数, 合并分轨结果 } from "../utils/分轨";
 import 分轨时间轴 from "../components/分轨时间轴";
 import 分轨参数弹窗 from "../components/分轨参数弹窗";
+import AI曲目建议弹窗, { type AI建议场景 } from "../components/AI曲目建议弹窗";
 import { 使用项目 } from "../state/项目";
 
 let 自增 = 0;
@@ -44,9 +52,29 @@ export default function 歌单核对() {
   const 取消中 = useRef(false);
   /** 当前分轨任务 id（从首个进度事件获得，供取消使用） */
   const 当前jobId = useRef<string | null>(null);
+  /* ---------- AI 曲目建议（T2.4） ---------- */
+  const [AI弹窗场景, AI弹窗场景set] = useState<AI建议场景 | null>(null);
+  const [AI可用, AI可用set] = useState(false);
 
   const 歌单 = 项目?.trackList ?? null;
   const 是分轨模式 = Boolean(项目 && !项目.cuePath && 项目.audioPath);
+
+  /** LLM 是否可用（设置中启用且配置完整）；不可用时 AI 按钮置灰（FR5 降级） */
+  useEffect(() => {
+    let 取消 = false;
+    void getConfig()
+      .then((view) => {
+        if (取消) return;
+        const { llm } = view.config;
+        AI可用set(llm.enabled && llm.baseUrl.trim() !== "" && llm.model.trim() !== "");
+      })
+      .catch(() => {
+        if (!取消) AI可用set(false);
+      });
+    return () => {
+      取消 = true;
+    };
+  }, [项目]);
 
   /** 发起/重新分轨（参数可覆盖）；进度事件驱动 UI，曲名按起点就近继承 */
   const 发起分轨 = useCallback(
@@ -190,6 +218,37 @@ export default function 歌单核对() {
     [歌单, 提交歌单],
   );
 
+  /** 应用 AI 清理结果：仅勾选条目写入，来源标记为 llm（徽标可见，T2.4 要点 3） */
+  const 应用清理建议 = useCallback(
+    (映射: Map<string, string>) => {
+      if (!歌单) return;
+      AI弹窗场景set(null);
+      提交歌单(
+        歌单.tracks.map((t) =>
+          映射.has(t.id)
+            ? { ...t, title: 映射.get(t.id)!, source: "llm" as TrackSource }
+            : t,
+        ),
+      );
+    },
+    [歌单, 提交歌单],
+  );
+
+  /** 应用 AI 推断结果：只填名称不改时间轴（与切分时间轴解耦） */
+  const 应用推断建议 = useCallback(
+    (映射: Map<string, string>) => {
+      if (!歌单) return;
+      AI弹窗场景set(null);
+      提交歌单(
+        歌单.tracks.map((t, i) => {
+          const 新名 = 映射.get(`infer-${i}`);
+          return 新名 !== undefined ? { ...t, title: 新名, source: "llm" as TrackSource } : t;
+        }),
+      );
+    },
+    [歌单, 提交歌单],
+  );
+
   const 手动添加 = useCallback(() => {
     if (!歌单) return;
     const 上一首 = 歌单.tracks[歌单.tracks.length - 1];
@@ -264,6 +323,27 @@ export default function 歌单核对() {
           <button className="btn" disabled={!歌单} onClick={手动添加}>
             ＋ 手动添加曲目
           </button>
+          {是分轨模式 ? (
+            <button
+              className="btn"
+              disabled={!AI可用 || 分轨中 || 曲目.length === 0}
+              title={AI可用 ? "用大模型推断曲目名（结果需逐条确认）" : "大模型未启用或未完成配置，请在「设置」中开启"}
+              onClick={() => AI弹窗场景set("track-infer")}
+            >
+              ✨ AI 推断曲目名
+            </button>
+          ) : (
+            曲目.some((t) => 疑似杂质(t.title)) && (
+              <button
+                className="btn"
+                disabled={!AI可用 || 曲目.length === 0}
+                title={AI可用 ? "用大模型清理曲名杂质（结果需逐条确认）" : "大模型未启用或未完成配置，请在「设置」中开启"}
+                onClick={() => AI弹窗场景set("track-clean")}
+              >
+                ✨ AI 清理曲名
+              </button>
+            )
+          )}
           <span className="muted" style={{ fontSize: 12, minWidth: 72 }}>
             {保存状态 === "saving" && "保存中…"}
             {保存状态 === "saved" && "✓ 已自动保存"}
@@ -478,6 +558,12 @@ export default function 歌单核对() {
             </div>
           </div>
 
+          {!是分轨模式 && 曲目.some((t) => 疑似杂质(t.title)) && (
+            <div className="banner warn" style={{ marginBottom: 14 }}>
+              曲名中发现疑似杂质信息（如「[80wusun.com]」来源后缀），可用 AI 辅助清理（结果需逐条确认）。
+            </div>
+          )}
+
           {(校验警告.length > 0 || 歌单.warnings.length > 0) && (
             <div className="card">
               <h2>⚠️ 校验与警告</h2>
@@ -507,6 +593,27 @@ export default function 歌单核对() {
           }}
         />
       )}
+
+      {AI弹窗场景 && 项目 && (
+        <AI曲目建议弹窗
+          场景={AI弹窗场景}
+          payload={
+            AI弹窗场景 === "track-infer"
+              ? {
+                  artist: 歌单?.artist ?? "",
+                  album: 歌单?.albumTitle ?? 项目.title,
+                  year: undefined,
+                  fileName: 项目.audioPath ? 文件名(项目.audioPath) : undefined,
+                  trackStartsSec: 曲目.map((t) => t.startSec),
+                }
+              : {
+                  titles: 曲目.map((t) => ({ id: t.id, title: t.title })),
+                }
+          }
+          onCancel={() => AI弹窗场景set(null)}
+          onApply={AI弹窗场景 === "track-infer" ? 应用推断建议 : 应用清理建议}
+        />
+      )}
     </div>
   );
 }
@@ -526,6 +633,11 @@ function 来源名(source: TrackSource): string {
 
 function 文件名(path: string): string {
   return path.split("/").pop() ?? path;
+}
+
+/** 曲名是否疑似含来源杂质（网站后缀/论坛括注等），决定是否显示「AI 清理」入口。 */
+function 疑似杂质(标题: string): boolean {
+  return /\[[^\]]*\.(com|cn|net|org|cc|xyz|top|me)\]/i.test(标题) || /【[^】]{2,}】/.test(标题);
 }
 
 /** 从进度消息「已分析 123 秒，发现 7 个切分点」中提取切分点数。 */
