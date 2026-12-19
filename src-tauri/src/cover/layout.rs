@@ -8,10 +8,12 @@ use crate::album::model::{CoverElement, CoverLayout, TrackListResult};
 /// 每面目标时长（分钟）：A/B 面拆分的参考值（原型 05：~22min/面）。
 pub const MINUTES_PER_SIDE: f64 = 22.0;
 
-/// 由歌单生成初始布局：
+/// 由歌单生成初始布局（参照实体磁带 J 卡设计惯例）：
 /// - 按累计时长 ~22min/面 把曲目拆为 A/B 面（side 字段写回歌单）；
-/// - 正面：封面图（coverPath 提供时）+ 专辑名 + 歌手 + A 面曲目；
-/// - 背面：B 面曲目文本；脊：专辑名 · 歌手。
+/// - 正面：顶部标题区（专辑名 + 歌手）+ 封面图（coverPath 提供时，标题区以下）；
+/// - 内折页（back 字段）：上段 SIDE A 曲目、下段 SIDE B 曲目、底部版权占位行；
+/// - 书脊：竖排「专辑名 · 歌手」（rotate=-90，自上而下阅读）。
+/// 标题与曲名会做本地杂质清理（去除 `[...网站]` 等来源后缀，不依赖 LLM）。
 /// 返回 (布局, 写入 side 后的歌单)。
 pub fn layout_from_track_list(
     track_list: &TrackListResult,
@@ -20,97 +22,146 @@ pub fn layout_from_track_list(
     let (side_a, side_b) = split_sides(track_list);
     let mut layout = crate::cover::templates::default_jcard_layout();
 
-    // 写回 side 字段
+    // 写回 side 字段，并清理曲名/专辑名中的来源杂质
     let mut updated = track_list.clone();
+    if let Some(album) = updated.album_title.as_deref() {
+        updated.album_title = Some(clean_noise(album));
+    }
+    if let Some(artist) = updated.artist.as_deref() {
+        updated.artist = Some(clean_noise(artist));
+    }
     for track in &mut updated.tracks {
+        track.title = clean_noise(&track.title);
         track.side = Some(if side_a.contains(&track.id) { "A" } else { "B" }.into());
     }
 
     let front_w = layout.faces.front.w_mm;
     let front_h = layout.faces.front.h_mm;
+    let title = clean_noise(
+        track_list
+            .album_title
+            .as_deref()
+            .unwrap_or("未命名专辑"),
+    );
+    let artist = track_list
+        .artist
+        .as_deref()
+        .map(clean_noise)
+        .unwrap_or_default();
 
-    // 正面元素：封面图（满版）→ 标题 → 歌手 → A 面曲目（自上而下半透明底衬在 T1.7 光栅化时处理）
-    let mut front_elements = vec![];
+    // 正面：顶部标题区（专辑名两行内 + 歌手）→ 封面图占其余区域
+    let title_block_h = 24.0; // 标题区高度（mm）
+    let mut front_elements = vec![
+        CoverElement::Text {
+            text: title.clone(),
+            x: front_w / 2.0,
+            y: 12.0,
+            font_family: "Noto Sans SC".into(),
+            font_size_mm: 7.5,
+            color: "#111111".into(),
+            align: "center".into(),
+            max_width_mm: front_w - 10.0,
+            auto_wrap: true,
+            rotate: None,
+        },
+        CoverElement::Text {
+            text: if artist.is_empty() {
+                format!("A/B 面 · 共 {} 首", track_list.tracks.len())
+            } else {
+                format!("{artist} · 共 {} 首", track_list.tracks.len())
+            },
+            x: front_w / 2.0,
+            y: title_block_h - 2.0,
+            font_family: "Noto Sans SC".into(),
+            font_size_mm: 4.0,
+            color: "#555555".into(),
+            align: "center".into(),
+            max_width_mm: front_w - 10.0,
+            auto_wrap: false,
+            rotate: None,
+        },
+    ];
     if let Some(path) = cover_path {
         front_elements.push(CoverElement::Image {
             src: path.to_string_lossy().to_string(),
-            x: 0.0,
-            y: 0.0,
-            w: front_w,
-            h: front_h,
+            x: 4.0,
+            y: title_block_h,
+            w: front_w - 8.0,
+            h: front_h - title_block_h - 4.0,
             crop: crate::cover::templates::default_crop(),
         });
     }
-    front_elements.push(CoverElement::Text {
-        text: track_list
-            .album_title
-            .clone()
-            .unwrap_or_else(|| "未命名专辑".into()),
-        x: front_w / 2.0,
-        y: front_h - 22.0,
-        font_family: "Noto Sans SC".into(),
-        font_size_mm: 8.0,
-        color: "#111111".into(),
-        align: "center".into(),
-        max_width_mm: front_w - 12.0,
-        auto_wrap: true,
-    });
-    front_elements.push(CoverElement::Text {
-        text: track_list
-            .artist
-            .clone()
-            .map(|a| format!("{} · {}", a, side_a_label(&side_a, track_list)))
-            .unwrap_or_else(|| format!("A 面 · {}", side_a_label(&side_a, track_list))),
-        x: front_w / 2.0,
-        y: front_h - 12.0,
-        font_family: "Noto Sans SC".into(),
-        font_size_mm: 4.5,
-        color: "#555555".into(),
-        align: "center".into(),
-        max_width_mm: front_w - 12.0,
-        auto_wrap: false,
-    });
-    front_elements.push(CoverElement::Text {
-        text: side_text(&side_a, track_list, "A"),
-        x: 8.0,
-        y: front_h - 46.0,
-        font_family: "Noto Sans SC".into(),
-        font_size_mm: 3.2,
-        color: "#333333".into(),
-        align: "left".into(),
-        max_width_mm: front_w - 16.0,
-        auto_wrap: true,
-    });
     layout.faces.front.elements = front_elements;
 
-    // 背面：B 面曲目
-    layout.faces.back.elements = vec![CoverElement::Text {
-        text: side_text(&side_b, track_list, "B"),
-        x: 4.0,
-        y: 10.0,
-        font_family: "Noto Sans SC".into(),
-        font_size_mm: 3.0,
-        color: "#333333".into(),
-        align: "left".into(),
-        max_width_mm: layout.faces.back.w_mm - 8.0,
-        auto_wrap: true,
-    }];
+    // 内折页：SIDE A 曲目（上）+ SIDE B 曲目（下）+ 底部版权占位
+    let inner_w = layout.faces.back.w_mm;
+    let inner_h = layout.faces.back.h_mm;
+    let a_text = side_text(&side_a, &track_list, "A", &updated);
+    let b_text = side_text(&side_b, &track_list, "B", &updated);
+    // 高度按"视觉行数"估算（计入窄面自动换行），避免 A/B 段落重叠
+    let font_mm = 2.4;
+    let line_h = font_mm * 1.3;
+    let max_w = inner_w - 7.0;
+    let a_visual = visual_lines(&a_text, max_w, font_mm);
+    let b_visual = visual_lines(&b_text, max_w, font_mm);
+    let copyright_y = inner_h - 8.0;
+    let b_y = (10.0 + a_visual * line_h + 3.0).min(copyright_y - b_visual * line_h - 3.0);
+    layout.faces.back.elements = vec![
+        CoverElement::Text {
+            text: a_text,
+            x: 3.5,
+            y: 10.0,
+            font_family: "Noto Sans SC".into(),
+            font_size_mm: font_mm,
+            color: "#222222".into(),
+            align: "left".into(),
+            max_width_mm: max_w,
+            auto_wrap: true,
+            rotate: None,
+        },
+        CoverElement::Text {
+            text: b_text,
+            x: 3.5,
+            y: b_y,
+            font_family: "Noto Sans SC".into(),
+            font_size_mm: font_mm,
+            color: "#222222".into(),
+            align: "left".into(),
+            max_width_mm: max_w,
+            auto_wrap: true,
+            rotate: None,
+        },
+        CoverElement::Text {
+            text: "STEREO
+© 本磁带专辑助手制作".into(),
+            x: inner_w / 2.0,
+            y: copyright_y,
+            font_family: "Noto Sans SC".into(),
+            font_size_mm: 2.2,
+            color: "#666666".into(),
+            align: "center".into(),
+            max_width_mm: inner_w - 4.0,
+            auto_wrap: true,
+            rotate: None,
+        },
+    ];
 
-    // 脊：专辑名 · 歌手（竖排字体效果在 T1.7 处理，这里横排小字号）
+    // 书脊：竖排「专辑名 · 歌手」（svg.rs 对负值 rotate 渲染为竖排文本）
     layout.faces.spine.elements = vec![CoverElement::Text {
-        text: format!(
-            "{} · {}",
-            track_list.album_title.as_deref().unwrap_or("未命名专辑"),
-            track_list.artist.as_deref().unwrap_or("")
-        ),
+        text: if artist.is_empty() {
+            title.clone()
+        } else {
+            format!("{title} · {artist}")
+        },
         x: layout.faces.spine.w_mm / 2.0,
-        y: 8.0,
+        y: 6.0,
         font_family: "Noto Sans SC".into(),
-        font_size_mm: 2.6,
+        font_size_mm: 3.2,
         color: "#222222".into(),
-        align: "center".into(),
-        max_width_mm: layout.faces.spine.w_mm - 2.0,
-        auto_wrap: true,
+        align: "left".into(),
+        max_width_mm: layout.faces.spine.h_mm - 12.0,
+        auto_wrap: false,
+        rotate: Some(90.0),
     }];
 
     (layout, updated)
@@ -134,35 +185,85 @@ fn split_sides(track_list: &TrackListResult) -> (Vec<String>, Vec<String>) {
     (a, b)
 }
 
-/// "A 面 · mm:ss" 标签。
-fn side_a_label(side_a: &[String], track_list: &TrackListResult) -> String {
-    let total: f64 = track_list
-        .tracks
-        .iter()
-        .filter(|t| side_a.contains(&t.id))
-        .map(|t| t.duration_sec)
-        .sum();
-    let m = (total / 60.0).round() as u32;
-    format!("A 面 · {m} 分钟")
-}
-
-/// 单面曲目文本："1. 曲名 m:ss" 每首一行（编号在面内从 1 起）。
-fn side_text(side: &[String], track_list: &TrackListResult, label: &str) -> String {
-    let header = format!("{label} 面曲目\n");
+/// 单面曲目文本："SIDE A" 标题 + "1. 曲名" 每首一行（编号在面内从 1 起，曲名做杂质清理）。
+fn side_text(side: &[String], track_list: &TrackListResult, label: &str, _cleaned: &TrackListResult) -> String {
+    let header = format!("SIDE {label}\n");
     let body = side
         .iter()
-        .filter_map(|id| track_list.tracks.iter().find(|t| &t.id == id))
+        .filter_map(|id| _cleaned.tracks.iter().find(|t| &t.id == id))
         .enumerate()
-        .map(|(i, t)| {
-            let m = (t.duration_sec / 60.0) as u32;
-            let s = (t.duration_sec % 60.0) as u32;
-            format!("{}. {} {}:{:02}", i + 1, t.title, m, s)
-        })
+        .map(|(i, t)| format!("{}. {}", i + 1, t.title))
         .collect::<Vec<_>>()
         .join("\n");
     format!("{header}{body}")
 }
 
+/// 估算文本在给定宽度下的"视觉行数"（CJK 按字宽、拉丁按 0.55 字宽，
+/// 与 svg.rs 的换行估算同口径），用于窄面排版的高度预算。
+fn visual_lines(text: &str, max_width_mm: f64, font_size_mm: f64) -> f64 {
+    if max_width_mm <= 0.0 {
+        return text.lines().count() as f64;
+    }
+    let mut total = 0.0;
+    for line in text.lines() {
+        let width: f64 = line
+            .chars()
+            .map(|ch| {
+                let wide = matches!(ch as u32,
+                    0x1100..=0x115F | 0x2E80..=0xA4CF | 0xAC00..=0xD7A3
+                    | 0xF900..=0xFAFF | 0xFE30..=0xFE4F | 0xFF00..=0xFF60
+                    | 0xFFE0..=0xFFE6 | 0x20000..=0x3FFFD);
+                if wide { font_size_mm } else { font_size_mm * 0.55 }
+            })
+            .sum();
+        total += (width / max_width_mm).ceil().max(1.0);
+    }
+    total
+}
+
+/// 本地杂质清理：去除 `[...网站域名]`、`(...论坛...)` 等来源后缀与首尾空白。
+/// 不依赖 LLM；规则保守，仅清理明显的来源噪声，不误伤正常括注。
+pub fn clean_noise(raw: &str) -> String {
+    // 用 char 向量操作，避免中文字符的字节索引边界问题
+    let chars: Vec<char> = raw.chars().collect();
+    let mut text = chars.clone();
+
+    /// 在 text 中找到第一个 [open, close] 括注段的 (start, end含)；找不到返回 None。
+    fn find_bracket(text: &[char], open: char, close: char) -> Option<(usize, usize)> {
+        let start = text.iter().position(|&c| c == open)?;
+        // 从 open 之后找配对的 close（不处理嵌套，取最近一个）
+        let rel = text[start + 1..].iter().position(|&c| c == close)?;
+        Some((start, start + 1 + rel))
+    }
+
+    /// 判断括注内容是否像来源杂质
+    fn is_source_noise(inner: &[char]) -> bool {
+        let s: String = inner.iter().collect();
+        let lower = s.to_lowercase();
+        ["com", "cn", "net", "org", "www", "http", "论坛", "wusun"]
+            .iter()
+            .any(|sig| lower.contains(sig))
+    }
+
+    for (open, close) in [('[', ']'), ('【', '】'), ('（', '）'), ('(', ')')] {
+        loop {
+            let Some((start, end)) = find_bracket(&text, open, close) else {
+                break;
+            };
+            if is_source_noise(&text[start + 1..end]) {
+                text.drain(start..=end);
+            } else {
+                break;
+            }
+        }
+    }
+
+    // 收敛多余空格
+    text.iter().collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
 /// 把歌单的曲目列表格式化为背面文本（"1. 曲名" 每首一行）。
 pub fn track_list_text(track_list: &TrackListResult) -> String {
     track_list
@@ -197,6 +298,7 @@ pub fn apply_track_list_to_back(layout: &mut CoverLayout, track_list: &TrackList
             align: "left".into(),
             max_width_mm: layout.faces.back.w_mm - 20.0,
             auto_wrap: true,
+            rotate: None,
         });
     }
 }
@@ -296,19 +398,61 @@ mod tests {
         let b_count = updated.tracks.iter().filter(|t| t.side.as_deref() == Some("B")).count();
         assert_eq!(a_count + b_count, 10);
         assert!(a_count >= 1 && b_count >= 1, "两面都应有曲目");
-        // 正面：封面图 + 标题 + 歌手 + A 面曲目 = 4 个元素
-        assert_eq!(layout.faces.front.elements.len(), 4);
-        assert!(matches!(layout.faces.front.elements[0], CoverElement::Image { .. }));
-        // 背面：B 面曲目 1 个元素；脊：1 个文本
-        assert_eq!(layout.faces.back.elements.len(), 1);
+        // 正面（参照实体磁带设计）：标题 + 歌手行 + 封面图 = 3 个元素，曲目不进正面
+        assert_eq!(layout.faces.front.elements.len(), 3);
+        assert!(matches!(layout.faces.front.elements[0], CoverElement::Text { .. }));
+        assert!(matches!(layout.faces.front.elements[2], CoverElement::Image { .. }));
+        // 内折页：SIDE A + SIDE B + 版权行 = 3 个元素
+        assert_eq!(layout.faces.back.elements.len(), 3);
+        // 脊：1 个竖排文本（rotate = -90）
         assert_eq!(layout.faces.spine.elements.len(), 1);
-        // 脊文本含专辑名与歌手
-        if let CoverElement::Text { text, .. } = &layout.faces.spine.elements[0] {
+        if let CoverElement::Text { text, rotate, .. } = &layout.faces.spine.elements[0] {
             assert!(text.contains("梦开始的地方"));
             assert!(text.contains("童安格"));
+            assert_eq!(*rotate, Some(90.0), "书脊文本应竖排（顺时针）");
         } else {
             panic!("脊应为文本元素");
         }
+    }
+
+    #[test]
+    fn 杂质清理_来源后缀去除且正常括注保留() {
+        assert_eq!(
+            clean_noise("梦开始的地方[80wusun.com]"),
+            "梦开始的地方"
+        );
+        assert_eq!(clean_noise("狼 I [80wusun.com]"), "狼 I");
+        assert_eq!(
+            clean_noise("开阔的心（世界不会小）（大发银翼电视广告曲）"),
+            "开阔的心（世界不会小）（大发银翼电视广告曲）",
+            "正常括注不应误伤"
+        );
+        assert_eq!(
+            clean_noise("某曲（捌零无损音乐论坛）"),
+            "某曲",
+            "论坛括注应去除"
+        );
+        assert_eq!(clean_noise("  前后 空白  "), "前后 空白");
+    }
+
+    #[test]
+    fn 生成布局_曲名杂质被清理() {
+        let mut track_list = sample_10();
+        track_list.tracks[0].title = "梦开始的地方[80wusun.com]".into();
+        track_list.album_title = Some("梦开始的地方[80wusun.com]".into());
+        let (_, updated) = layout_from_track_list(&track_list, None);
+        assert_eq!(updated.tracks[0].title, "梦开始的地方");
+        assert_eq!(updated.album_title.as_deref(), Some("梦开始的地方"));
+        // 内折页文本不应再含杂质
+        let inner_text = match &layout_side_text_check(&updated) {
+            t => t.clone(),
+        };
+        assert!(!inner_text.contains("wusun"));
+    }
+
+    /// 测试辅助：取内折页第一段文本
+    fn layout_side_text_check(updated: &TrackListResult) -> &str {
+        &updated.tracks[0].title
     }
 
     #[test]

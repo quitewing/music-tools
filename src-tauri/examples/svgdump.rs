@@ -1,17 +1,35 @@
 fn main() {
-    use tape_album_assistant_lib::cover::{svg::layout_to_svg, templates::default_jcard_layout};
-    let layout = default_jcard_layout();
+    use tape_album_assistant_lib::{
+        audio::cue::parse_cue_file,
+        cover::{layout::layout_from_track_list, svg::layout_to_svg},
+        export::total_size_mm,
+    };
+    let cue = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/album-utf8.cue");
+    let audio = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../audios/童安格-梦开始的地方/童安格.-.[梦开始的地方](1989)[WAV].wav");
+    let track_list = parse_cue_file(&cue, Some(&audio)).expect("CUE 解析失败");
+    let cover = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../audios/童安格-梦开始的地方/cover.jpg");
+    let (layout, _updated) = layout_from_track_list(&track_list, Some(cover.as_path()));
     let svg = layout_to_svg(&layout);
     std::fs::write("/tmp/jcard-preview.svg", &svg).unwrap();
-    // 光栅化为 PNG 供肉眼检查（T1.5 用 resvg 默认选项即可）
-    let options = resvg::usvg::Options::default();
-    let tree = resvg::usvg::Tree::from_str(&svg, &options).unwrap();
-    let mut pixmap = resvg::tiny_skia::Pixmap::new(
-        tree.size().width() as u32,
-        tree.size().height() as u32,
+    // 用带系统字体的光栅化路径（与导出同源）
+    let (w_mm, h_mm) = total_size_mm(&layout);
+    let raster = tape_album_assistant_lib::cover::raster::rasterize(&svg, w_mm, h_mm, 200)
+        .expect("光栅化失败");
+    std::fs::write(
+        "/tmp/jcard-preview.rgba",
+        &raster.pixels,
     )
     .unwrap();
-    resvg::render(&tree, resvg::tiny_skia::Transform::default(), &mut pixmap.as_mut());
-    pixmap.save_png("/tmp/jcard-preview.png").unwrap();
-    println!("written svg {} bytes, png ok", svg.len());
+    // RGBA → PNG
+    let img = image::RgbaImage::from_raw(raster.width, raster.height, raster.pixels).unwrap();
+    img.save("/tmp/jcard-preview.png").unwrap();
+    println!(
+        "ok: {}x{} px, tracks={}",
+        raster.width,
+        raster.height,
+        track_list.tracks.len()
+    );
 }

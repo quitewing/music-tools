@@ -118,6 +118,9 @@ pub enum CoverElement {
         align: String,
         max_width_mm: f64,
         auto_wrap: bool,
+        /// 旋转角度（度，顺时针；-90 = 竖排自上而下，书脊常用）。缺省不旋转。
+        #[serde(skip_serializing_if = "Option::is_none", default)]
+        rotate: Option<f64>,
     },
     Divider {
         x: f64,
@@ -489,6 +492,7 @@ mod tests {
                             align: "center".into(),
                             max_width_mm: 100.0,
                             auto_wrap: true,
+                            rotate: None,
                         },
                         CoverElement::Divider {
                             x: 5.0,

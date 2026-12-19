@@ -46,6 +46,7 @@ pub fn default_jcard_layout() -> CoverLayout {
                     align: "center".into(),
                     max_width_mm: JCARD_FRONT_W_MM - 12.0,
                     auto_wrap: true,
+                    rotate: None,
                 }],
             },
             back: CoverFace {
@@ -61,6 +62,7 @@ pub fn default_jcard_layout() -> CoverLayout {
                     align: "left".into(),
                     max_width_mm: JCARD_BACK_W_MM - 8.0,
                     auto_wrap: true,
+                    rotate: None,
                 }],
             },
             spine: CoverFace {
@@ -99,6 +101,7 @@ pub fn custom_layout(width_mm: f64, height_mm: f64, bleed_mm: f64) -> CoverLayou
                 align: "center".into(),
                 max_width_mm: width_mm - 12.0,
                 auto_wrap: true,
+                rotate: None,
             }]),
             back: face(vec![]),
             spine: CoverFace {

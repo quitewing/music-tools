@@ -211,6 +211,7 @@ fn write_element(svg: &mut String, element: &CoverElement, ox: f64, oy: f64, lay
             align,
             max_width_mm,
             auto_wrap,
+            rotate,
         } => {
             let font_px = font_size_mm * scale;
             let max_px = max_width_mm * scale;
@@ -221,14 +222,22 @@ fn write_element(svg: &mut String, element: &CoverElement, ox: f64, oy: f64, lay
                 _ => "start",
             };
             let line_height = font_px * 1.35;
+            let anchor_x = ox + x * scale;
+            let anchor_y = oy + y * scale;
             for (i, line) in lines.iter().enumerate() {
+                // 旋转：围绕文本锚点顺时针旋转 rotate 度（-90 = 竖排自上而下）
+                let transform = match rotate {
+                    Some(angle) if *angle != 0.0 => format!(
+                        "transform=\"rotate({angle} {anchor_x:.2} {anchor_y:.2})\""
+                    ),
+                    _ => String::new(),
+                };
                 writeln!(
                     svg,
-                    "<text x=\"{:.2}\" y=\"{:.2}\" font-family=\"{}\" font-size=\"{font_px:.2}\" \
-                     fill=\"{}\" text-anchor=\"{anchor}\" \
+                    "<text x=\"{anchor_x:.2}\" y=\"{:.2}\" font-family=\"{}\" font-size=\"{font_px:.2}\" \
+                     fill=\"{}\" text-anchor=\"{anchor}\" {transform} \
                      dominant-baseline=\"alphabetic\">{}</text>",
-                    ox + x * scale,
-                    oy + y * scale + i as f64 * line_height,
+                    anchor_y + i as f64 * line_height,
                     escape_xml(font_family),
                     escape_xml(color),
                     escape_xml(line)
@@ -331,6 +340,7 @@ mod tests {
             align: "center".into(),
             max_width_mm: 110.0,
             auto_wrap: true,
+            rotate: None,
         };
         let svg = layout_to_svg(&layout);
         assert!(svg.contains("Rock &amp; Roll &lt;live&gt;"));

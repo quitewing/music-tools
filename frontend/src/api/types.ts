@@ -84,6 +84,8 @@ export type CoverElement =
       align: "left" | "center" | "right";
       maxWidthMm: number;
       autoWrap: boolean;
+      /** 旋转角度（度，顺时针；-90 = 竖排自上而下，书脊常用） */
+      rotate?: number;
     }
   | { kind: "divider"; x: number; y: number; lengthMm: number; thicknessMm: number };
 

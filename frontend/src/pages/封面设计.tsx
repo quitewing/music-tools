@@ -33,7 +33,7 @@ export default function 封面设计() {
   const [svg, svgset] = useState<string>("");
   const [当前版面, 当前版面set] = useState<版面>("front");
   const [选中下标, 选中下标set] = useState<number | null>(null);
-  const [缩放, 缩放set] = useState(0.85);
+  const [缩放, 缩放set] = useState(1);
   const [显示标记, 显示标记set] = useState(true);
   const [错误, 错误set] = useState<BridgeError | null>(null);
   const [轨道不同步, 轨道不同步set] = useState(false);
