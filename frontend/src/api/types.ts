@@ -176,6 +176,13 @@ export interface JobErrorPayload {
   error: BridgeError;
 }
 
+/** LLM 启用状态的全局快照（llm.enabled=false 时所有 AI 按钮置灰，FR5） */
+export interface LlmStatus {
+  enabled: boolean;
+  /** 密钥是否已设置（不存在明文） */
+  apiKeySet: boolean;
+}
+
 /** 长任务样板命令的载荷/结果 */
 export interface DemoJobRequest {
   steps: number;

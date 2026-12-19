@@ -7,6 +7,8 @@ pub mod export;
 pub mod importer;
 pub mod llm;
 
+use tauri::Manager;
+
 /// 应用共享状态：长任务注册表（jobId → 取消标记），经 `tauri::State` 注入命令。
 pub struct AppState {
     pub jobs: commands::JobRegistry,
@@ -15,13 +17,31 @@ pub struct AppState {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .setup(|app| {
+            // 启动时加载配置为全局状态；损坏时回退默认值并在首次 get_config 时提示
+            let path = config::config_path(app.handle());
+            let loaded = config::load_from(&path);
+            app.manage(commands::ConfigState {
+                inner: std::sync::Mutex::new(commands::ConfigInner {
+                    config: loaded.config,
+                    warning: loaded.warning,
+                    path,
+                }),
+            });
+            Ok(())
+        })
         .manage(AppState {
             jobs: Default::default(),
         })
         .invoke_handler(tauri::generate_handler![
             commands::ping,
             commands::demo_job,
-            commands::cancel_job
+            commands::cancel_job,
+            commands::get_config,
+            commands::set_config,
+            commands::set_api_key,
+            commands::has_api_key,
+            commands::delete_api_key
         ])
         .run(tauri::generate_context!())
         .expect("应用启动失败");

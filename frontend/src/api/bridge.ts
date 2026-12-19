@@ -11,6 +11,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 import type {
+  AppConfig,
   BridgeError,
   DemoJobRequest,
   DemoJobResult,
@@ -133,4 +134,35 @@ export function demoJob(request: DemoJobRequest): Promise<DemoJobResult> {
 /** 取消运行中的长任务（返回是否命中） */
 export function cancelJob(jobId: string): Promise<boolean> {
   return invokeCmd<boolean>("cancel_job", { jobId });
+}
+
+/* ---------- 配置与密钥（T0.3） ---------- */
+
+/** get_config 返回：配置 + 一次性警告（配置损坏回退时为中文提示） */
+export interface ConfigView {
+  config: AppConfig;
+  warning?: string;
+}
+
+export function getConfig(): Promise<ConfigView> {
+  return invokeCmd<ConfigView>("get_config");
+}
+
+export function setConfig(config: AppConfig): Promise<AppConfig> {
+  return invokeCmd<AppConfig>("set_config", { next: config });
+}
+
+/** 保存 API 密钥到系统钥匙串（界面永不回显明文） */
+export function setApiKey(key: string): Promise<void> {
+  return invokeCmd<void>("set_api_key", { key });
+}
+
+/** 密钥是否已设置（只返回是否存在） */
+export function hasApiKey(): Promise<boolean> {
+  return invokeCmd<boolean>("has_api_key");
+}
+
+/** 清除密钥 */
+export function deleteApiKey(): Promise<void> {
+  return invokeCmd<void>("delete_api_key");
 }

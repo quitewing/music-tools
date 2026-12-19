@@ -66,7 +66,7 @@ cd src-tauri && cargo check && cargo test   # 后端检查与测试
 
 ## 6. 当前进度（截至 2026-12-19）
 
-**Phase 0 进行中：T0.1、T0.2 已完成，下一个任务是 T0.3。**
+**Phase 0 进行中：T0.1–T0.3 已完成，下一个任务是 T1.1（Phase 1 起点）。**
 
 > **强制规则：每完成 `docs/开发计划.md` 中指定的一个任务（T 编号），必须立即更新本表的对应行**——状态改为 ✅ 并标注完成日期，备注里写清关键实现点、验证结果与任何偏离计划之处；同时更新表格上方的「当前进度」一句话摘要。未完成的任务不要改动状态。此规则优先于一切，任何会话完成任务后都要执行。
 
@@ -74,8 +74,8 @@ cd src-tauri && cargo check && cargo test   # 后端检查与测试
 | --- | --- | --- |
 | T0.1 项目脚手架与应用壳 | ✅ 已完成 | Tauri 2 + React/Vite 工程、导航壳（侧边栏 + 四步顶栏）、6 个占位页、全套图标、README/.gitignore；`npm run build`、`cargo check/test`、`npx tauri dev` 均已验证通过 |
 | T0.2 共享类型与 IPC/事件骨架 | ✅ 已完成（2026-12-19） | `src-tauri/src/album/model.rs` 落地架构文档 §4 全部类型（serde camelCase + 可选字段 skip），`frontend/src/api/types.ts` 同构 TS 类型；`bridge.ts` 统一错误包装（`BridgeError` 含错误码，`ErrorCodes` 集中定义）与 `subscribeJob` 事件订阅（jobId 过滤 + cancel 取消订阅）；新增 `demo_job` 长任务样板（分步 emit `job://progress`，收尾 `job://done`/`job://error`）与 `cancel_job`（JobRegistry 协作取消）；「最近项目」页加「测试连接」调试卡片（pong + 进度条 + 错误链路演示）；`cargo test` 13 项全绿（含各结构体序列化往返与 side/error 缺省测试）、`npm run build` 通过。偏离：`demo_job` 用 tauri async command + tokio sleep 实现（Cargo.toml 新增 tokio time feature）；手工 E2E（窗口内点按钮）尚未执行，留待 T0.3 后一并 `npx tauri dev` 验证 |
-| T0.3 配置与密钥管理（设置页） | ⬜ 未开始（**下一步**） | |
-| T1.1–T1.7（Phase 1 主链路 MVP） | ⬜ 未开始 | 导入→CUE 歌单→核对编辑→J 卡封面→导出 PDF |
+| T0.3 配置与密钥管理（设置页） | ✅ 已完成（2026-12-19） | `config/mod.rs` 实现 config.json 读写（原子写：临时文件+rename；损坏 JSON 回退默认值 + 一次性中文警告）；`config/secrets.rs` 经 `keyring`（service=`tape-album-assistant`）存 OS 钥匙串，仅暴露 set/has/delete 三接口、无明文读取路径；commands 新增 `get_config`（ConfigView 含一次性 warning）/`set_config`/`set_api_key`/`has_api_key`/`delete_api_key`，启动时 setup 加载配置入 `ConfigState` 全局状态；`设置.tsx` 按原型 07 实现（启用开关、baseUrl/model/temperature、密钥只显"已设置"徽标、默认 DPI/JPG 质量、隐私说明），bridge 增配置/密钥 API；`cargo test` 20 项全绿（新增原子写/损坏回退/往返/警告一次等 7 项）、`npm run build` 通过。偏离：`test_llm_connection` 按计划留待 T2.3；密钥集成测试（set→has→clear）需真实钥匙串，留待手工 E2E 验证 |
+| T1.1–T1.7（Phase 1 主链路 MVP） | ⬜ 未开始（**下一步**） | 导入→CUE 歌单→核对编辑→J 卡封面→导出 PDF |
 | T2.1–T2.5（Phase 2 扩展） | ⬜ 未开始 | 静音分轨 + LLM 三项辅助 |
 | T3.1–T3.4（Phase 3 收尾） | ⬜ 未开始 | 降级矩阵、性能、验收与发布 |
 

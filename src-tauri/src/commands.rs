@@ -17,6 +17,84 @@ use crate::album::model::{
     BridgeError, DemoJobRequest, DemoJobResult, JobDonePayload, JobErrorPayload,
     JobErrorCode, JobProgressPayload,
 };
+use crate::config;
+
+/// 配置读取结果：配置 + 一次性警告（如"配置损坏已回退默认值"）。
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConfigView {
+    pub config: crate::album::model::AppConfig,
+    pub warning: Option<String>,
+}
+
+/// 应用配置全局状态：启动时加载一次；set_config 时同步落盘。
+pub struct ConfigState {
+    pub inner: Mutex<ConfigInner>,
+}
+
+pub struct ConfigInner {
+    pub config: crate::album::model::AppConfig,
+    pub warning: Option<String>,
+    pub path: std::path::PathBuf,
+}
+
+/// 读取配置与警告（纯函数实现，命令与测试共用）；警告取出即清空（只提示一次）。
+pub fn read_config(state: &Mutex<ConfigInner>) -> ConfigView {
+    let mut inner = state.lock().expect("配置锁中毒");
+    ConfigView {
+        config: inner.config.clone(),
+        warning: inner.warning.take(),
+    }
+}
+
+/// 保存配置（纯函数实现，命令与测试共用）：原子写盘 + 更新全局状态。
+pub fn write_config(
+    state: &Mutex<ConfigInner>,
+    next: crate::album::model::AppConfig,
+) -> Result<crate::album::model::AppConfig, BridgeError> {
+    let path = {
+        let inner = state.lock().expect("配置锁中毒");
+        inner.path.clone()
+    };
+    config::write_atomic(&path, &next).map_err(to_bridge_error)?;
+    let mut inner = state.lock().expect("配置锁中毒");
+    inner.config = next.clone();
+    inner.warning = None;
+    Ok(next)
+}
+
+/// 读取应用配置（配置损坏时返回默认值 + 一次性中文警告）。
+#[tauri::command]
+pub fn get_config(state: tauri::State<'_, ConfigState>) -> ConfigView {
+    read_config(&state.inner)
+}
+
+/// 保存应用配置（原子写入 config.json + 更新全局状态）。
+#[tauri::command]
+pub fn set_config(
+    state: tauri::State<'_, ConfigState>,
+    next: crate::album::model::AppConfig,
+) -> Result<crate::album::model::AppConfig, BridgeError> {
+    write_config(&state.inner, next)
+}
+
+/// 保存 API 密钥到系统钥匙串（入参仅在此命令生命周期内存在，绝不落盘/入日志/回显）。
+#[tauri::command]
+pub fn set_api_key(key: String) -> Result<(), BridgeError> {
+    config::secrets::set_api_key(&key).map_err(to_bridge_error)
+}
+
+/// 密钥是否已设置（只返回是否存在）。
+#[tauri::command]
+pub fn has_api_key() -> Result<bool, BridgeError> {
+    config::secrets::has_api_key().map_err(to_bridge_error)
+}
+
+/// 清除密钥。
+#[tauri::command]
+pub fn delete_api_key() -> Result<(), BridgeError> {
+    config::secrets::delete_api_key().map_err(to_bridge_error)
+}
 
 /// 示例命令：验证前端到后端的 command 通道连通性。
 #[tauri::command]
@@ -174,10 +252,62 @@ fn uuid_like() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::album::model::{AppConfig, DefaultsConfig, LlmConfig};
+
+    fn temp_config_state(name: &str) -> (std::sync::Mutex<ConfigInner>, std::path::PathBuf) {
+        let dir = std::env::temp_dir().join(format!(
+            "tape-cmd-test-{name}-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("config.json");
+        let state = std::sync::Mutex::new(ConfigInner {
+            config: AppConfig::default(),
+            warning: None,
+            path: path.clone(),
+        });
+        (state, path)
+    }
 
     #[test]
     fn ping_返回pong() {
         assert_eq!(ping(), "pong");
+    }
+
+    #[test]
+    fn set_config_后get_config_往返一致且落盘() {
+        let (state, path) = temp_config_state("roundtrip");
+        let next = AppConfig {
+            llm: LlmConfig {
+                enabled: true,
+                base_url: "http://127.0.0.1:11434/v1".into(),
+                model: "qwen2.5".into(),
+                temperature: 0.5,
+            },
+            defaults: DefaultsConfig {
+                export_dpi: 150,
+                jpg_quality: 75,
+            },
+        };
+        write_config(&state, next.clone()).unwrap();
+        assert_eq!(read_config(&state).config, next);
+        // 落盘内容与新配置一致（模拟重启后重新加载）
+        let reloaded = crate::config::load_from(&path);
+        assert_eq!(reloaded.config, next);
+        assert!(reloaded.warning.is_none());
+        let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    #[test]
+    fn 警告只返回一次() {
+        let (state, path) = temp_config_state("warning-once");
+        state.lock().unwrap().warning = Some("配置文件损坏".into());
+        assert_eq!(read_config(&state).warning.as_deref(), Some("配置文件损坏"));
+        assert!(read_config(&state).warning.is_none());
+        let _ = std::fs::remove_dir_all(path.parent().unwrap());
     }
 
     #[test]
