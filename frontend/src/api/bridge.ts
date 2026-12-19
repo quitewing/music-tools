@@ -10,6 +10,7 @@ import type {
   JobDonePayload,
   JobErrorPayload,
   JobProgressPayload,
+  TrackListResult,
 } from "./types";
 
 /* ---------- 错误码（与 Rust 侧 JobErrorCode 对应） ---------- */
@@ -179,4 +180,11 @@ export function importFolder(path: string): Promise<ImportResult> {
 /** 导入多选文件 */
 export function importFiles(paths: string[]): Promise<ImportResult> {
   return invokeCmd<ImportResult>("import_files", { paths });
+}
+
+/* ---------- CUE 解析（T1.2，FR2-1） ---------- */
+
+/** 解析 CUE 文件为歌单（audioPath 缺省时末曲时长记 0 并附警告） */
+export function parseCue(cuePath: string, audioPath?: string): Promise<TrackListResult> {
+  return invokeCmd<TrackListResult>("parse_cue", { cuePath, audioPath: audioPath ?? null });
 }

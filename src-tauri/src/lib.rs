@@ -45,7 +45,8 @@ pub fn run() {
             commands::pick_folder,
             commands::pick_files,
             commands::import_folder,
-            commands::import_files
+            commands::import_files,
+            commands::parse_cue
         ])
         .plugin(tauri_plugin_dialog::init())
         .run(tauri::generate_context!())

@@ -21,6 +21,24 @@ use crate::config;
 
 /* ---------- 导入（T1.1，FR1） ---------- */
 
+/* ---------- CUE 解析（T1.2，FR2-1） ---------- */
+
+/// 解析 CUE 文件为歌单（末曲时长按音频总时长推算）。
+/// `audioPath` 缺省时末曲时长记 0 并附警告。
+#[tauri::command]
+pub async fn parse_cue(
+    cue_path: String,
+    audio_path: Option<String>,
+) -> Result<crate::album::model::TrackListResult, BridgeError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let audio = audio_path.as_deref().map(std::path::Path::new);
+        crate::audio::cue::parse_cue_file(std::path::Path::new(&cue_path), audio)
+    })
+    .await
+    .map_err(|e| to_bridge_error(e))?
+    .map_err(to_bridge_error)
+}
+
 fn file_path_to_string(path: tauri_plugin_dialog::FilePath) -> Option<String> {
     match path {
         tauri_plugin_dialog::FilePath::Path(pb) => Some(pb.to_string_lossy().to_string()),
