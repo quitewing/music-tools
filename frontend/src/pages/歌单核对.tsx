@@ -50,6 +50,8 @@ export default function 歌单核对() {
   const [显示参数弹窗, 显示参数弹窗set] = useState(false);
   const [分轨参数, 分轨参数set] = useState<SilenceParams>(默认分轨参数);
   const [高亮曲目, 高亮曲目set] = useState<number | null>(null);
+  /** 用户显式编辑过的专辑信息（优先于文件名解析显示） */
+  const [解析覆盖, 解析覆盖set] = useState<{ album?: string; artist?: string }>({});
   const 取消中 = useRef(false);
   /** 当前分轨任务 id（从首个进度事件获得，供取消使用） */
   const 当前jobId = useRef<string | null>(null);
@@ -184,6 +186,9 @@ export default function 歌单核对() {
       if (!歌单) return;
       const 净 = 值.trim();
       更新歌单({ ...歌单, [键]: 净 === "" ? undefined : 净 });
+      // 同步文件名解析缓存：用户显式编辑后，显示值跟随输入（不再被解析值覆盖）。
+      if (键 === "albumTitle") 解析覆盖set((旧) => ({ ...旧, album: 净 || undefined }));
+      else 解析覆盖set((旧) => ({ ...旧, artist: 净 || undefined }));
     },
     [歌单, 更新歌单],
   );
@@ -302,8 +307,9 @@ export default function 歌单核对() {
     const 路径 = 项目?.audioPath ?? 项目?.cuePath;
     return 路径 ? 解析素材信息(文件名(路径)) : {};
   }, [项目]);
-  const 显示专辑名 = 歌单?.albumTitle ?? 素材解析.album;
-  const 显示歌手 = 歌单?.artist ?? 素材解析.artist;
+  // 用户显式编辑过的字段优先于文件名解析（避免输入被解析值"弹回"）。
+  const 显示专辑名 = 歌单?.albumTitle ?? 解析覆盖.album ?? 素材解析.album;
+  const 显示歌手 = 歌单?.artist ?? 解析覆盖.artist ?? 素材解析.artist;
   const 显示年份 = 素材解析.year;
 
   return (

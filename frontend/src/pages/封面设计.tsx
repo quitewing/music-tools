@@ -79,9 +79,10 @@ export default function 封面设计() {
           项目.import.images.length > 0 ? cover : undefined,
         );
         布局set(layout);
+        轨道不同步set(false);
         // A/B 面写回歌单（曲目联动）
         更新歌单(trackList);
-        上次歌单.current = JSON.stringify(trackList.tracks);
+        上次歌单.current = `${JSON.stringify(trackList.tracks)}|${JSON.stringify([trackList.albumTitle, trackList.artist])}`;
       } else {
         布局set(await defaultCoverLayout());
       }
@@ -101,12 +102,20 @@ export default function 封面设计() {
     }
   }, [布局, 项目, 初始化]);
 
-  /** 歌单在别的页面被改过 → 提示同步曲目文本 */
+  /**
+   * 歌单在别的页面被改过（AI 推断/手动编辑曲名、专辑名、歌手）→ 自动重新生成布局。
+   * 保留用户已手动调整过的布局尺寸（自定义尺寸场景），仅刷新文本内容元素。
+   */
   useEffect(() => {
     if (!布局 || !项目?.trackList) return;
-    const 当前 = JSON.stringify(项目.trackList.tracks);
-    if (上次歌单.current && 上次歌单.current !== 当前) 轨道不同步set(true);
-  }, [项目?.trackList, 布局]);
+    const 当前曲目 = JSON.stringify(项目.trackList.tracks);
+    const 当前信息 = JSON.stringify([项目.trackList.albumTitle, 项目.trackList.artist]);
+    const 签名 = `${当前曲目}|${当前信息}`;
+    if (上次歌单.current && 上次歌单.current !== 签名) {
+      轨道不同步set(true);
+      void 初始化();
+    }
+  }, [项目?.trackList, 布局, 初始化]);
 
   const 元素列表 = 布局?.faces[当前版面].elements ?? [];
   const 选中元素 = 选中下标 !== null ? 元素列表[选中下标] : undefined;
