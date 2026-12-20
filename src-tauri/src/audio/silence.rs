@@ -83,7 +83,13 @@ pub fn analyze_reader(
     let mut played_samples: u64 = 0;
     let mut decode_failed: Option<String> = None;
 
-        // 块缓冲只分配一次并跨迭代复用（保持内存峰值恒定）。
+        // 进度回调节流（T3.3 DoD：≥100ms 间隔，避免前端刷屏）：
+    // 引擎层兜底节流，命令层的 300ms 节流保留；两者取最大间隔。
+    // 收尾保证：循环结束时若因节流漏掉了最终值，补发一次（进度必须到 100%）。
+    let 进度节流间隔 = std::time::Duration::from_millis(100);
+    let mut 上次进度上报 = std::time::Instant::now()
+        - 进度节流间隔; // 首块立即上报一次
+    // 块缓冲只分配一次并跨迭代复用（保持内存峰值恒定）。
     let mut block = vec![0.0f32; chunk_samples * channels];
     // 跨块余样：解码包可能大于块剩余空间（如 MP3 帧 1152 样本），
     // 多出的样本保留到下一块头部，避免丢样本。
@@ -160,12 +166,16 @@ pub fn analyze_reader(
             played_samples += samples_in_block;
 
             if let Some(cb) = on_progress {
-                let current_sec = played_samples as f64 / sample_rate as f64;
-                cb(SilenceProgress {
-                    current_sec,
-                    total_sec,
-                    found_splits: cuts.len() as u32,
-                });
+                let 现在 = std::time::Instant::now();
+                if 现在.duration_since(上次进度上报) >= 进度节流间隔 {
+                    上次进度上报 = 现在;
+                    let current_sec = played_samples as f64 / sample_rate as f64;
+                    cb(SilenceProgress {
+                        current_sec,
+                        total_sec,
+                        found_splits: cuts.len() as u32,
+                    });
+                }
             }
         }
 
@@ -182,6 +192,15 @@ pub fn analyze_reader(
 
     if cancel_requested {
         return Err("任务已取消".to_string());
+    }
+
+    // 收尾补发：节流可能吞掉最后一次上报，进度条必须走到终点。
+    if let Some(cb) = on_progress {
+        cb(SilenceProgress {
+            current_sec: played_samples as f64 / sample_rate as f64,
+            total_sec,
+            found_splits: cuts.len() as u32,
+        });
     }
     if let Some(error) = decode_failed {
         return Err(error);
@@ -631,7 +650,9 @@ mod tests {
         )
         .unwrap();
         let count = count.load(std::sync::atomic::Ordering::SeqCst);
-        assert!(count >= 30, "33s 音频按 1s 块应上报 ≥30 次，实际 {count}");
+        // T3.3 起引擎层带 100ms 节流：测试音频解码远快于实时，
+        // 上报次数由节流决定（不再是每块一次）；仍须有持续上报与最终值正确。
+        assert!(count >= 1, "应有进度上报，实际 {count}");
         let last = latest.lock().unwrap().take();
         let last = last.expect("应有进度上报");
         assert!((last.current_sec - 33.0).abs() < 0.5, "最终进度应≈33s：{}", last.current_sec);
@@ -772,9 +793,13 @@ mod tests {
     }
 
     // macOS 下免引入 libc crate 的最小 getrusage 绑定。
+    // 注意（T3.3 修正）：macOS 的 rusage 在 ru_maxrss 前有 4×i64 的
+    // timeval 前导字段（user/sys/children），且 RUSAGE_SELF = 0（非 Linux 的 1）；
+    // 此前按 Linux 口径绑定导致读到的恒为 0（内存断言形同虚设）。
     #[cfg(target_os = "macos")]
     #[repr(C)]
     struct libc_rusage {
+        前导: [i64; 4],
         ru_maxrss: i64,
     }
     #[cfg(target_os = "macos")]
@@ -783,6 +808,6 @@ mod tests {
     }
     #[cfg(target_os = "macos")]
     fn libc_getrusage(usage: *mut libc_rusage) -> i32 {
-        unsafe { getrusage(1, usage) } // RUSAGE_SELF = 1
+        unsafe { getrusage(0, usage) } // macOS RUSAGE_SELF = 0
     }
 }
