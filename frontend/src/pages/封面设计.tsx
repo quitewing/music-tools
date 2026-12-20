@@ -11,6 +11,7 @@ import {
 import type { BridgeError, CoverElement, CoverLayout, TrackListResult } from "../api/types";
 import { getConfig, applyDesignAdvise } from "../api/bridge";
 import AI设计建议弹窗 from "../components/AI设计建议弹窗";
+import 错误横幅 from "../components/错误横幅";
 import { 使用项目 } from "../state/项目";
 
 type 版面 = "front" | "back" | "spine";
@@ -444,8 +445,8 @@ export default function 封面设计() {
       </div>
 
       {错误 && (
-        <div className="banner error" style={{ marginBottom: 14 }}>
-          [{错误.code}] {错误.message}
+        <div style={{ marginBottom: 14 }}>
+          <错误横幅 错误={错误} 可忽略={() => 错误set(null)} />
         </div>
       )}
       {保存成功 && (
@@ -821,8 +822,8 @@ export default function 封面设计() {
         <div className="card" style={{ marginTop: 14 }}>
           <h2>✨ AI 设计建议</h2>
           {AI错误 && (
-            <div className="banner error" style={{ marginBottom: 8 }}>
-              [{AI错误.code}] {AI错误.message}
+            <div style={{ marginBottom: 8 }}>
+              <错误横幅 错误={AI错误} 前缀="AI 设计建议失败：" 可忽略={() => AI错误set(null)} />
             </div>
           )}
           {AI警告.length > 0 && (

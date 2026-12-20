@@ -20,6 +20,7 @@ import { 格式化分秒, 格式化时长 } from "../utils/时间";
 import { 默认分轨参数, 合并分轨结果 } from "../utils/分轨";
 import 分轨时间轴 from "../components/分轨时间轴";
 import 分轨参数弹窗 from "../components/分轨参数弹窗";
+import 错误横幅 from "../components/错误横幅";
 import AI曲目建议弹窗, { type AI建议场景 } from "../components/AI曲目建议弹窗";
 import { 解析素材信息 } from "../utils/素材信息";
 import { 使用项目 } from "../state/项目";
@@ -405,19 +406,20 @@ export default function 歌单核对() {
       </div>
 
       {(错误 || 解析错误) && (
-        <div className="banner error" style={{ marginBottom: 14 }}>
-          [{(解析错误 ?? 错误)!.code}] {(解析错误 ?? 错误)!.message}
-          <button className="btn link" style={{ marginLeft: 8 }} onClick={清除错误}>
-            忽略
-          </button>
+        <div style={{ marginBottom: 14 }}>
+          <错误横幅
+            错误={(解析错误 ?? 错误)!}
+            可忽略={解析错误 ? () => 解析错误set(null) : 清除错误}
+          />
         </div>
       )}
       {分轨错误 && (
-        <div className="banner error" style={{ marginBottom: 14 }}>
-          [{分轨错误.code}] 静音分轨失败：{分轨错误.message}
-          <button className="btn link" style={{ marginLeft: 8 }} onClick={() => 分轨错误set(null)}>
-            忽略
-          </button>
+        <div style={{ marginBottom: 14 }}>
+          <错误横幅
+            错误={分轨错误}
+            前缀="静音分轨失败："
+            可忽略={() => 分轨错误set(null)}
+          />
         </div>
       )}
       {是分轨模式 && 分轨中 && 分轨进度 && (

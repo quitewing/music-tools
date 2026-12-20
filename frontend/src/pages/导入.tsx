@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { importFiles, importFolder, pickFiles, pickFolder, toBridgeError } from "../api/bridge";
+import 错误横幅 from "../components/错误横幅";
 import type { BridgeError, ImportResult } from "../api/types";
 import { 格式化时长 } from "../utils/时间";
 import { 使用项目 } from "../state/项目";
@@ -79,8 +80,8 @@ export default function 导入() {
       </div>
 
       {错误 && 错误.code !== "cancelled" && (
-        <div className="banner error" style={{ marginBottom: 14 }}>
-          [{错误.code}] {错误.message}
+        <div style={{ marginBottom: 14 }}>
+          <错误横幅 错误={错误} 可忽略={() => 错误set(null)} />
         </div>
       )}
 

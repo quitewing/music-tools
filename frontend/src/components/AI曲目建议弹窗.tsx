@@ -7,6 +7,7 @@
 import { useEffect, useRef, useState } from "react";
 import { llmSuggest, subscribeLlm, toBridgeError } from "../api/bridge";
 import type { BridgeError } from "../api/types";
+import 错误横幅 from "./错误横幅";
 import {
   收集勾选项,
   清理响应转建议,
@@ -136,8 +137,8 @@ export default function AI曲目建议弹窗({ 场景, payload, onCancel, onAppl
         </div>
 
         {错误 && (
-          <div className="banner error" style={{ marginBottom: 10 }}>
-            [{错误.code}] {错误.message}
+          <div style={{ marginBottom: 10 }}>
+            <错误横幅 错误={错误} 前缀="AI 曲目建议失败：" />
           </div>
         )}
 

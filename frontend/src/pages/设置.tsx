@@ -9,6 +9,7 @@ import {
   testLlmConnection,
 } from "../api/bridge";
 import type { AppConfig, BridgeError, LlmConnectionTest } from "../api/types";
+import 错误横幅 from "../components/错误横幅";
 
 const 默认配置 = (): AppConfig => ({
   llm: { enabled: false, baseUrl: "", model: "", temperature: 0.3 },
@@ -124,8 +125,8 @@ export default function 设置() {
         </div>
       )}
       {错误 && (
-        <div className="banner error" style={{ marginBottom: 14 }}>
-          [{错误.code}] {错误.message}
+        <div style={{ marginBottom: 14 }}>
+          <错误横幅 错误={错误} 可忽略={() => 错误set(null)} />
         </div>
       )}
 

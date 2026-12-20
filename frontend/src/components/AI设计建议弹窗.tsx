@@ -8,6 +8,7 @@
 import { useEffect, useRef, useState } from "react";
 import { llmSuggest, subscribeLlm, toBridgeError } from "../api/bridge";
 import type { BridgeError, TrackListResult } from "../api/types";
+import 错误横幅 from "./错误横幅";
 import {
   设计响应转条目,
   type 设计建议条目,
@@ -141,8 +142,8 @@ export default function AI设计建议弹窗({
         </div>
 
         {错误 && (
-          <div className="banner error" style={{ marginBottom: 10 }}>
-            [{错误.code}] {错误.message}
+          <div style={{ marginBottom: 10 }}>
+            <错误横幅 错误={错误} 前缀="AI 设计建议失败：" />
           </div>
         )}
 

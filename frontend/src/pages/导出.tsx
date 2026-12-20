@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { exportCover, pickFolder, previewCover, toBridgeError } from "../api/bridge";
 import type { BridgeError, ExportResult } from "../api/types";
+import 错误横幅 from "../components/错误横幅";
 import { 格式化时长 } from "../utils/时间";
 import { 使用项目 } from "../state/项目";
 
@@ -220,9 +221,7 @@ export default function 导出() {
             {错误 && (
               <div className="card">
                 <h2>导出失败</h2>
-                <div className="banner error">
-                  [{错误.code}] {错误.message}
-                </div>
+                <错误横幅 错误={错误} 可忽略={() => 错误set(null)} />
                 <button
                   className="btn"
                   style={{ marginTop: 10 }}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { deleteProject, listRecentProjects, toBridgeError } from "../api/bridge";
+import 错误横幅 from "../components/错误横幅";
 import type { BridgeError, RecentEntry } from "../api/types";
 import { 使用项目 } from "../state/项目";
 
@@ -76,8 +77,8 @@ export default function 我的项目() {
       </div>
 
       {错误 && (
-        <div className="banner error" style={{ marginBottom: 14 }}>
-          [{错误.code}] {错误.message}
+        <div style={{ marginBottom: 14 }}>
+          <错误横幅 错误={错误} 可忽略={() => 错误set(null)} />
         </div>
       )}
 
