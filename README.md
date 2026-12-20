@@ -56,7 +56,32 @@ cd src-tauri && cargo check && cargo test
 
 ## 开发进度
 
-- [x] T0.1 项目脚手架与应用壳
-- [ ] T0.2 共享类型与 IPC/事件通道骨架
-- [ ] T0.3 配置与密钥管理（设置页）
-- [ ] Phase 1–3 详见 `docs/开发计划.md`
+- [x] Phase 0 脚手架与基础设施（T0.1–T0.3）
+- [x] Phase 1 核心主链路 MVP（T1.1–T1.7）：导入 → CUE 歌单 → 核对编辑 → J 卡封面 → 导出 PDF/PNG/JPG
+- [x] Phase 2 扩展功能（T2.1–T2.5）：静音分轨、LLM 曲目推断/清理、A/B 面拆分与书脊建议（均可降级）
+- [x] Phase 3 优化与收尾（T3.1–T3.4）：降级矩阵、导出打磨、459MB 性能基准（导入 2ms / 分轨 11s / 内存 12MB）、验收与打包
+
+任务级明细与验证记录见 `AGENTS.md` §6 与 `docs/验收记录.md`。
+
+## 发布构建（macOS）
+
+```bash
+npx tauri build
+# 产物：
+#   src-tauri/target/release/bundle/macos/磁带专辑助手.app
+#   src-tauri/target/release/bundle/dmg/磁带专辑助手_<版本>_<arch>.dmg
+```
+
+未做代码签名/公证（个人使用可接受）；分发到其他 Mac 需处理 Gatekeeper（右键打开或自行签名）。
+
+## 测试
+
+```bash
+# Rust 单元/集成测试（130+7 项）
+cd src-tauri && cargo test
+# 性能基准与验收（需验收素材在位，约 12s）
+cargo test --test perf -- --ignored
+cargo test --test acceptance -- --ignored
+# 前端（构建即类型检查 + 纯逻辑测试）
+npm run build && npm test
+```
