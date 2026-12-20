@@ -271,18 +271,16 @@ pub fn resize_layout(
                     auto_wrap,
                     rotate,
                 } => {
-                    let (text, max_w) = if *rotate == Some(90.0) {
-                        // 整句旋转的旧数据：按新脊宽缩放
-                        (text.clone(), max_width_mm * ratio_w)
-                    } else {
-                        (text.clone(), max_width_mm * ratio_w)
-                    };
+                    // 字号与文本宽度保持固定（换卡带盒规格不改变文字大小，
+                    // 反复调尺寸也不会连乘式缩小）；仅排版坐标/可用宽度自适应。
+                    // 书脊等窄面放不下时由换行/裁切自然处理。
+                    let max_w = max_width_mm.min(new_w - 2.0).max(1.0);
                     CoverElement::Text {
-                        text,
+                        text: text.clone(),
                         x: x * ratio_w,
                         y: y * ratio_h,
                         font_family: font_family.clone(),
-                        font_size_mm: font_size_mm * ratio_w.min(ratio_h),
+                        font_size_mm: *font_size_mm,
                         color: color.clone(),
                         align: align.clone(),
                         max_width_mm: max_w,
@@ -299,7 +297,8 @@ pub fn resize_layout(
                     x: x * ratio_w,
                     y: y * ratio_h,
                     length_mm: length_mm * ratio_w,
-                    thickness_mm: thickness_mm * ratio_w.min(ratio_h),
+                    // 分割线粗细是版式常量，不随尺寸变化
+                    thickness_mm: *thickness_mm,
                 },
             })
             .collect();
@@ -661,6 +660,37 @@ mod tests {
         assert!(回标准.custom_size_mm.is_none());
         // 内容仍保留
         assert!(!回标准.faces.front.elements.is_empty());
+    }
+
+    /// 回归：反复调整尺寸时字号保持固定（不连乘式变小）。
+    #[test]
+    fn 反复调整尺寸_字号保持不变() {
+        let (原, _) = layout_from_track_list(&sample_10(), None);
+        let 取标题字号 = |布局: &CoverLayout| -> f64 {
+            布局.faces.front
+                .elements
+                .iter()
+                .find_map(|e| match e {
+                    CoverElement::Text { font_size_mm, .. } => Some(*font_size_mm),
+                    _ => None,
+                })
+                .expect("应有文本元素")
+        };
+        let 初始字号 = 取标题字号(&原);
+        // 连续三次调小再调回：字号必须始终等于初始值
+        let mut 当前 = 原.clone();
+        for &(fw, bw, sw, h) in &[
+            (55.0, 20.0, 12.0, 90.0),
+            (48.0, 18.0, 10.0, 80.0),
+            (65.0, 25.0, 13.5, 101.5),
+        ] {
+            当前 = resize_layout(&当前, fw, bw, sw, h, 3.0);
+            assert_eq!(
+                取标题字号(&当前),
+                初始字号,
+                "调整为 {fw}×{h} 后字号应保持 {初始字号}"
+            );
+        }
     }
 
     /// 回归：长专辑名（如「其实你不懂我的心」）标题区不得溢出/压住歌手行。
