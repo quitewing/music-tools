@@ -352,6 +352,11 @@ export function checkCoverImages(layout: CoverLayout, dpi: number): Promise<stri
   return invokeCmd<string[]>("check_cover_images", { layout, dpi });
 }
 
+/** 系统可用字体族名列表（中文字体优先；任务外改进——字体下拉框）。 */
+export function listSystemFonts(): Promise<string[]> {
+  return invokeCmd<string[]>("list_system_fonts");
+}
+
 /* ---------- 封面布局生成（T1.6） ---------- */
 
 /** build_cover_layout 的返回：布局 + 写回 A/B 面后的歌单 */

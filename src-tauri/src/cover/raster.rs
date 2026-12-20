@@ -30,7 +30,7 @@ fn parse_tree(svg: &str) -> Result<usvg::Tree, String> {
 }
 
 /// 扫描常见系统字体目录（不存在时静默跳过）。
-fn 加载系统字体(db: &mut fontdb::Database) {
+pub fn 加载系统字体(db: &mut fontdb::Database) {
     #[cfg(target_os = "macos")]
     let 用户字体 = std::env::var("HOME")
         .map(|h| format!("{h}/Library/Fonts"))

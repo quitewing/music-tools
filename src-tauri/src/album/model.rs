@@ -133,11 +133,17 @@ pub enum CoverElement {
         text: String,
         x: f64,
         y: f64,
+        /// 字体族名。兼容旧数据：早期 project.json 存的是 snake_case
+        /// （alias 供反序列化；序列化经 rename 始终输出 camelCase）。
+        #[serde(alias = "font_family", rename = "fontFamily")]
         font_family: String,
+        #[serde(alias = "font_size_mm", rename = "fontSizeMm")]
         font_size_mm: f64,
         color: String,
         align: String,
+        #[serde(alias = "max_width_mm", rename = "maxWidthMm")]
         max_width_mm: f64,
+        #[serde(alias = "auto_wrap", rename = "autoWrap")]
         auto_wrap: bool,
         /// 旋转角度（度，顺时针；-90 = 竖排自上而下，书脊常用）。缺省不旋转。
         #[serde(skip_serializing_if = "Option::is_none", default)]
@@ -667,5 +673,45 @@ mod tests {
         }
         assert_eq!(progress.job_id, "j-1");
         assert_eq!(JobErrorCode::Cancelled.to_string(), "cancelled");
+    }
+}
+
+#[cfg(test)]
+mod 旧数据兼容测试 {
+    use super::*;
+
+    /// 回归：早期 project.json 里文本元素存的是 snake_case 字段名
+    /// （font_family/font_size_mm/max_width_mm/auto_wrap），反序列化必须兼容，
+    /// 否则前端收到的元素缺 fontSizeMm → 属性面板不显示字号/字体选项。
+    #[test]
+    fn 旧snake_case文本元素_反序列化兼容() {
+        let json = r##"{
+            "kind": "text",
+            "text": "测试",
+            "x": 1.0, "y": 2.0,
+            "font_family": "Noto Sans SC",
+            "font_size_mm": 7.0,
+            "color": "#111111",
+            "align": "center",
+            "max_width_mm": 50.0,
+            "auto_wrap": true
+        }"##;
+        let element: CoverElement = serde_json::from_str(json).unwrap();
+        // 序列化输出必须是 camelCase（前端契约）
+        let value = serde_json::to_value(&element).unwrap();
+        assert!(
+            value.get("fontSizeMm").is_some(),
+            "序列化应为 camelCase：{value}"
+        );
+        assert!(value.get("font_size_mm").is_none());
+        match element {
+            CoverElement::Text { font_family, font_size_mm, max_width_mm, auto_wrap, .. } => {
+                assert_eq!(font_family, "Noto Sans SC");
+                assert_eq!(font_size_mm, 7.0);
+                assert_eq!(max_width_mm, 50.0);
+                assert!(auto_wrap);
+            }
+            _ => panic!("应为文本元素"),
+        }
     }
 }

@@ -9,7 +9,7 @@ import {
   toBridgeError,
 } from "../api/bridge";
 import type { BridgeError, CoverElement, CoverLayout, TrackListResult } from "../api/types";
-import { getConfig, applyDesignAdvise, checkCoverImages } from "../api/bridge";
+import { getConfig, applyDesignAdvise, checkCoverImages, listSystemFonts } from "../api/bridge";
 import AI设计建议弹窗 from "../components/AI设计建议弹窗";
 import 错误横幅 from "../components/错误横幅";
 import { 使用项目 } from "../state/项目";
@@ -80,6 +80,14 @@ export default function 封面设计() {
   const [轨道不同步, 轨道不同步set] = useState(false);
   const 防抖 = useRef<ReturnType<typeof setTimeout> | null>(null);
   const 上次歌单 = useRef<string | null>(null);
+
+  /* ---------- 系统字体列表（字体下拉框，任务外改进） ---------- */
+  const [字体列表, 字体列表set] = useState<string[]>([]);
+  useEffect(() => {
+    void listSystemFonts()
+      .then(字体列表set)
+      .catch(() => 字体列表set([]));
+  }, []);
 
   /* ---------- AI 设计建议（T2.5） ---------- */
   const [AI弹窗, AI弹窗set] = useState(false);
@@ -811,6 +819,41 @@ export default function 封面设计() {
                         onChange={(event) => 改属性({ fontSizeMm: Number(event.target.value) } as never)}
                       />
                     </div>
+                  </div>
+                )}
+                {"fontFamily" in 选中元素 && (
+                  <div className="field">
+                    <label>字体</label>
+                    <select
+                      className="input sm"
+                      style={{ width: "100%" }}
+                      value={
+                        字体列表.includes(
+                          (选中元素 as Extract<CoverElement, { kind: "text" }>).fontFamily,
+                        )
+                          ? (选中元素 as Extract<CoverElement, { kind: "text" }>).fontFamily
+                          : "__自定义__"
+                      }
+                      onChange={(event) => {
+                        const 值 = event.target.value;
+                        if (值 !== "__自定义__") {
+                          改属性({ fontFamily: 值 } as never);
+                        }
+                      }}
+                    >
+                      {!字体列表.includes(
+                        (选中元素 as Extract<CoverElement, { kind: "text" }>).fontFamily,
+                      ) && (
+                        <option value="__自定义__">
+                          {(选中元素 as Extract<CoverElement, { kind: "text" }>).fontFamily || "（系统未安装）"}
+                        </option>
+                      )}
+                      {字体列表.map((名) => (
+                        <option key={名} value={名}>
+                          {名}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                 )}
                 {"align" in 选中元素 && (

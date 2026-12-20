@@ -4,5 +4,6 @@ pub mod advise;
 pub mod layout;
 pub mod raster;
 pub mod quality;
+pub mod fonts;
 pub mod svg;
 pub mod templates;

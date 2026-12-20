@@ -640,6 +640,7 @@ mod tests {
         assert_eq!(新.faces.spine.elements.len(), 1);
     }
 
+    #[test]
     fn 单首专辑_ab面至少一首在a() {
         let mut single = sample_10();
         single.tracks.truncate(1);

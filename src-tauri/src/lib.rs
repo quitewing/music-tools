@@ -61,7 +61,8 @@ pub fn run() {
             commands::check_cover_images,
             commands::build_cover_layout,
             commands::export_cover,
-            commands::open_exported
+            commands::open_exported,
+            cover::fonts::list_system_fonts
         ])
         .plugin(tauri_plugin_dialog::init())
         .run(tauri::generate_context!())
