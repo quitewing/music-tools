@@ -787,13 +787,30 @@ export default function 封面设计() {
                 {"fontSizeMm" in 选中元素 && (
                   <div className="field">
                     <label>字号（mm）</label>
-                    <input
-                      className="input sm"
-                      type="number"
-                      step={0.5}
-                      value={(选中元素 as Extract<CoverElement, { kind: "text" }>).fontSizeMm}
-                      onChange={(event) => 改属性({ fontSizeMm: Number(event.target.value) } as never)}
-                    />
+                    <div className="row" style={{ gap: 8 }}>
+                      <input
+                        className="input sm"
+                        type="number"
+                        step={0.5}
+                        min={1}
+                        value={(选中元素 as Extract<CoverElement, { kind: "text" }>).fontSizeMm}
+                        onChange={(event) => {
+                          const 值 = Number(event.target.value);
+                          if (Number.isFinite(值) && 值 > 0) {
+                            改属性({ fontSizeMm: 值 } as never);
+                          }
+                        }}
+                      />
+                      <input
+                        type="range"
+                        min={2}
+                        max={20}
+                        step={0.5}
+                        style={{ flex: 1 }}
+                        value={Math.min(20, Math.max(2, (选中元素 as Extract<CoverElement, { kind: "text" }>).fontSizeMm))}
+                        onChange={(event) => 改属性({ fontSizeMm: Number(event.target.value) } as never)}
+                      />
+                    </div>
                   </div>
                 )}
                 {"align" in 选中元素 && (
