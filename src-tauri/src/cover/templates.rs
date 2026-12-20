@@ -30,6 +30,7 @@ pub fn default_jcard_layout() -> CoverLayout {
     CoverLayout {
         template: "jcard".into(),
         custom_size_mm: None,
+        custom_face_widths_mm: None,
         bleed_mm: BLEED_MM,
         show_marks: true,
         faces: CoverFaces {
@@ -93,6 +94,11 @@ pub fn custom_layout_faces(
             width: front_w_mm + back_w_mm + spine_w_mm,
             height: height_mm,
         }),
+        custom_face_widths_mm: Some(crate::album::model::FaceWidthsMm {
+            front: front_w_mm,
+            back: back_w_mm,
+            spine: spine_w_mm,
+        }),
         bleed_mm,
         show_marks: base.show_marks,
         faces: CoverFaces {
@@ -127,6 +133,11 @@ pub fn custom_layout(width_mm: f64, height_mm: f64, bleed_mm: f64) -> CoverLayou
         custom_size_mm: Some(crate::album::model::SizeMm {
             width: width_mm,
             height: height_mm,
+        }),
+        custom_face_widths_mm: Some(crate::album::model::FaceWidthsMm {
+            front: width_mm,
+            back: width_mm,
+            spine: width_mm,
         }),
         bleed_mm,
         show_marks: true,

@@ -175,9 +175,23 @@ pub struct CoverLayout {
     pub template: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub custom_size_mm: Option<SizeMm>,
+    /// 自定义尺寸下三面的各自宽度（正面/内折页/书脊，mm）。
+    /// customSizeMm 只存总宽，无法还原三面拆分；此字段让尺寸面板
+    /// 重进页面时精确回显用户输入值（jcard 模板为 None）。
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub custom_face_widths_mm: Option<FaceWidthsMm>,
     pub bleed_mm: f64,
     pub show_marks: bool,
     pub faces: CoverFaces,
+}
+
+/// 自定义尺寸的三面宽度（mm）。
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FaceWidthsMm {
+    pub front: f64,
+    pub back: f64,
+    pub spine: f64,
 }
 
 /// 封面三个版面。
@@ -519,6 +533,7 @@ mod tests {
         let layout = CoverLayout {
             template: "jcard".into(),
             custom_size_mm: None,
+            custom_face_widths_mm: None,
             bleed_mm: 3.0,
             show_marks: true,
             faces: CoverFaces {

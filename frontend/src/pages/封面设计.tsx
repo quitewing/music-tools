@@ -31,6 +31,17 @@ function 从布局取自定义值(布局: CoverLayout | null) {
   if (!布局 || 布局.template !== "custom" || !布局.customSizeMm) {
     return { 正面宽: 65, 内折页宽: 25, 书脊宽: 13.5, 高: 101.5, 出血: 3 };
   }
+  // 优先用保存的三面宽度精确回显；旧项目无此字段时才按比例拆分总宽兜底
+  const 宽度 = 布局.customFaceWidthsMm;
+  if (宽度) {
+    return {
+      正面宽: 宽度.front,
+      内折页宽: 宽度.back,
+      书脊宽: 宽度.spine,
+      高: 布局.customSizeMm.height,
+      出血: 布局.bleedMm,
+    };
+  }
   const 总宽 = 布局.customSizeMm.width;
   const 高 = 布局.customSizeMm.height;
   // 按标准 J 卡三面比例（65 : 25 : 13.5）拆分总宽

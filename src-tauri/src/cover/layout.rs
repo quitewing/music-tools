@@ -319,6 +319,15 @@ pub fn resize_layout(
                 height,
             })
         },
+        custom_face_widths_mm: if 标准 {
+            None
+        } else {
+            Some(crate::album::model::FaceWidthsMm {
+                front: front_w,
+                back: back_w,
+                spine: spine_w,
+            })
+        },
         bleed_mm: bleed,
         show_marks: layout.show_marks,
         faces: CoverFaces {

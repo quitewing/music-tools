@@ -113,6 +113,8 @@ export interface CoverFace {
 export interface CoverLayout {
   template: "jcard" | "custom";
   customSizeMm?: SizeMm;
+  /** 自定义尺寸下三面各自宽度（正面/内折页/书脊，mm）；jcard 为 undefined */
+  customFaceWidthsMm?: { front: number; back: number; spine: number };
   /** 默认 3 */
   bleedMm: number;
   /** 出血/折线标记开关 */

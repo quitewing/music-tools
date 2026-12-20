@@ -445,6 +445,7 @@ mod tests {
         let layout = CoverLayout {
             template: "custom".into(),
             custom_size_mm: None,
+            custom_face_widths_mm: None,
             bleed_mm: 0.0,
             show_marks: false,
             faces: CoverFaces {
