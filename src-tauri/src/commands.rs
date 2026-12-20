@@ -62,6 +62,15 @@ pub fn preview_cover(layout: crate::album::model::CoverLayout) -> Result<String,
     Ok(crate::cover::svg::layout_to_svg(&layout))
 }
 
+/// 封面源图分辨率检查（T3.2）：返回低分辨率警告列表（不阻断）。
+#[tauri::command]
+pub fn check_cover_images(
+    layout: crate::album::model::CoverLayout,
+    dpi: u32,
+) -> Vec<String> {
+    crate::cover::quality::校验布局图片(&layout, dpi)
+}
+
 /// build_cover_layout 的返回包装。
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -333,6 +342,30 @@ pub fn delete_api_key() -> Result<(), BridgeError> {
 #[tauri::command]
 pub fn ping() -> &'static str {
     "pong"
+}
+
+/// 在系统文件管理器中打开导出文件（T3.2 导出结果卡「打开文件夹」）。
+/// 用系统默认应用打开文件本身（macOS Finder 会选中并展示所在目录上下文）。
+#[tauri::command]
+pub fn open_exported(path: String) -> Result<(), BridgeError> {
+    if path.trim().is_empty() {
+        return Err(BridgeError::new(
+            JobErrorCode::Io.to_string(),
+            "文件路径为空，无法打开",
+        ));
+    }
+    if !std::path::Path::new(&path).exists() {
+        return Err(BridgeError::new(
+            JobErrorCode::Io.to_string(),
+            format!("文件不存在或已被移动：{path}"),
+        ));
+    }
+    open::that(&path).map_err(|e| {
+        BridgeError::new(
+            JobErrorCode::Io.to_string(),
+            format!("无法打开文件：{e}"),
+        )
+    })
 }
 
 /// 运行中的任务表：jobId → 取消标记。`cancel_job` 置位，任务循环内轮询。

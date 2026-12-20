@@ -136,6 +136,8 @@ export interface ExportResult {
   path: string;
   pixelWidth: number;
   pixelHeight: number;
+  /** 输出文件大小（字节） */
+  fileSizeBytes: number;
   /** 如低分辨率源图警告 */
   warnings: string[];
 }

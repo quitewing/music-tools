@@ -31,6 +31,7 @@ printpdf = { version = "0.11", features = ["images"] }
 fontdb = "0.23"
 image = { version = "0.25.6", features = ["png", "jpeg"] }
 base64 = "0.23.1"
+open = "5"
 
 [profile.release]
 codegen-units = 1

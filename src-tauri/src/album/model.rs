@@ -206,6 +206,8 @@ pub struct ExportResult {
     pub path: String,
     pub pixel_width: u32,
     pub pixel_height: u32,
+    /// 输出文件大小（字节）；导出结果卡展示用（T3.2）。
+    pub file_size_bytes: u64,
     pub warnings: Vec<String>,
 }
 
@@ -588,6 +590,7 @@ mod tests {
             path: "/tmp/out.pdf".into(),
             pixel_width: 3056,
             pixel_height: 1512,
+            file_size_bytes: 12345,
             warnings: vec![],
         };
         let back_o: ExportOptions =

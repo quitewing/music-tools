@@ -56,6 +56,11 @@ pub fn total_size_mm(layout: &CoverLayout) -> (f64, f64) {
     (width, height)
 }
 
+/// 收集低分辨率源图警告（T3.2，FR4-3）：不阻断导出，仅提示。
+fn 导出前校验(layout: &CoverLayout, dpi: u32) -> Vec<String> {
+    crate::cover::quality::校验布局图片(layout, dpi)
+}
+
 /// 统一导出入口。`album_title` 用于文件名；输出目录不可写等错误映射为中文。
 pub fn export_cover(
     layout: &CoverLayout,
@@ -96,11 +101,14 @@ pub fn export_cover(
         other => return Err(format!("不支持的导出格式：{other}")),
     }
 
+    let file_size_bytes = std::fs::metadata(&target).map(|m| m.len()).unwrap_or(0);
+
     Ok(ExportResult {
         path: target.to_string_lossy().to_string(),
         pixel_width: raster.width,
         pixel_height: raster.height,
-        warnings: vec![],
+        file_size_bytes,
+        warnings: 导出前校验(layout, options.dpi),
     })
 }
 
@@ -175,9 +183,49 @@ mod tests {
             let result = export_cover(&layout, &options, Some("测试专辑")).unwrap();
             assert!(std::path::Path::new(&result.path).exists(), "{format} 文件应存在");
             assert!(result.pixel_width > 0 && result.pixel_height > 0);
+            assert!(result.file_size_bytes > 0, "{format} 应报告非零文件大小");
             let expected_w = (109.5f64 * 96.0 / 25.4).round() as u32;
             assert_eq!(result.pixel_width, expected_w, "{format} 像素宽应正确");
         }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// 集成测试（T3.2）：低分辨率源图导出仍成功且返回 warnings。
+    #[test]
+    fn 集成_低分辨率源图导出成功并附警告() {
+        let dir = std::env::temp_dir().join(format!(
+            "tape-export-lowdpi-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        // 100×100 PNG 放在 107mm 宽的图片位 → 有效 DPI ≈ 23.7，远低于 300
+        let 图 = dir.join("low.jpg");
+        let img = image::RgbImage::from_pixel(100, 100, image::Rgb([10u8, 20, 30]));
+        img.save_with_format(&图, image::ImageFormat::Jpeg).unwrap();
+
+        let mut layout = default_jcard_layout();
+        layout.faces.front.elements.push(crate::album::model::CoverElement::Image {
+            src: 图.to_string_lossy().to_string(),
+            x: 4.0,
+            y: 4.0,
+            w: 107.0,
+            h: 100.0,
+            crop: crate::album::model::CoverCrop { offset_x: 0.0, offset_y: 0.0, scale: 1.0 },
+        });
+
+        let options = ExportOptions {
+            format: "png".into(),
+            dpi: 300,
+            include_marks: false,
+            output_path: dir.to_string_lossy().to_string(),
+        };
+        let result = export_cover(&layout, &options, Some("低分测试")).unwrap();
+        assert!(std::path::Path::new(&result.path).exists(), "低分图导出仍应成功");
+        assert!(!result.warnings.is_empty(), "应附低分辨率警告");
+        assert!(result.warnings[0].contains("low.jpg"), "警告应含文件名");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

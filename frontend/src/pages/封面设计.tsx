@@ -9,7 +9,7 @@ import {
   toBridgeError,
 } from "../api/bridge";
 import type { BridgeError, CoverElement, CoverLayout, TrackListResult } from "../api/types";
-import { getConfig, applyDesignAdvise } from "../api/bridge";
+import { getConfig, applyDesignAdvise, checkCoverImages } from "../api/bridge";
 import AI设计建议弹窗 from "../components/AI设计建议弹窗";
 import 错误横幅 from "../components/错误横幅";
 import { 使用项目 } from "../state/项目";
@@ -39,6 +39,8 @@ export default function 封面设计() {
   const 保存状态 = 使用项目((s) => s.保存状态);
   const [布局, 布局set] = useState<CoverLayout | null>(null);
   const [svg, svgset] = useState<string>("");
+  /** 项目 store 中最近一次写回的布局（打断「项目 → 防抖保存 → setState」自激回环） */
+  const 已写回 = useRef<CoverLayout | null>(null);
   const [当前版面, 当前版面set] = useState<版面>("front");
   const [选中下标, 选中下标set] = useState<number | null>(null);
   const [缩放, 缩放set] = useState(1);
@@ -129,8 +131,26 @@ export default function 封面设计() {
     };
   }, [布局]);
 
+  /** 封面图分辨率警告（T3.2，FR4-3）：布局变化 600ms 防抖检查，按 300 DPI 参考。 */
+  const [封面图警告, 封面图警告set] = useState<string[]>([]);
+  useEffect(() => {
+    if (!布局) {
+      封面图警告set([]);
+      return;
+    }
+    const 定时器 = setTimeout(() => {
+      void checkCoverImages(布局, 300)
+        .then(封面图警告set)
+        .catch(() => 封面图警告set([]));
+    }, 600);
+    return () => clearTimeout(定时器);
+  }, [布局]);
+
   // 布局自动持久化：任何变更（自定义尺寸/预设/元素编辑/标记开关）
   // 800ms 防抖写入项目并落盘，下次进入页面/重启应用后保持不变。
+  // 注意：写回 store 会改变 项目 引用、触发本 effect 再次执行；若不跳过
+  // 「自己刚写回的那份布局」，会形成 setState→effect→setState 无限循环
+  // （表现为页面按钮区反复重渲染、文字抖动）。
   const 首次渲染 = useRef(true);
   useEffect(() => {
     if (!布局 || !项目) return;
@@ -138,7 +158,9 @@ export default function 封面设计() {
       首次渲染.current = false;
       return;
     }
+    if (已写回.current === 布局) return;
     const 定时器 = setTimeout(() => {
+      已写回.current = 布局;
       使用项目.setState({ 项目: { ...项目, coverLayout: 布局 } });
       void 立即保存();
     }, 800);
@@ -449,6 +471,15 @@ export default function 封面设计() {
           <错误横幅 错误={错误} 可忽略={() => 错误set(null)} />
         </div>
       )}
+      {封面图警告.length > 0 && (
+        <div className="banner warn" style={{ marginBottom: 14 }}>
+          <div style={{ flex: 1 }}>
+            {封面图警告.map((w, i) => (
+              <div key={i}>⚠ {w}</div>
+            ))}
+          </div>
+        </div>
+      )}
       {保存成功 && (
         <div className="banner info" style={{ marginBottom: 14 }}>
           ✓ 布局与封面图已保存，下次进入本项目会自动恢复。
@@ -480,7 +511,23 @@ export default function 封面设计() {
                 <div className="row wrap" style={{ gap: 8 }}>
                   <button
                     className={`btn sm${布局.template === "jcard" ? " primary" : ""}`}
-                    onClick={async () => 布局set(await defaultCoverLayout())}
+                    title={
+                      布局.template === "jcard"
+                        ? "当前已是标准 J 卡"
+                        : "回到标准 J 卡尺寸（保留当前曲目与封面图内容）"
+                    }
+                    onClick={async () => {
+                      // 回到标准 J 卡：保留当前内容（曲目/标题/手动封面图），
+                      // 仅改尺寸规格；不能用默认空模板整体替换（会清空封面内容）。
+                      if (布局.template === "jcard") return;
+                      try {
+                        布局set(
+                          await customCoverLayout(布局, 65, 25, 13.5, 101.5, 布局.bleedMm),
+                        );
+                      } catch (error) {
+                        错误set(toBridgeError(error));
+                      }
+                    }}
                   >
                     标准 J 卡
                   </button>

@@ -347,6 +347,11 @@ export function previewCover(layout: CoverLayout): Promise<string> {
   return invokeCmd<string>("preview_cover", { layout });
 }
 
+/** 封面源图分辨率检查（T3.2）：低于目标 DPI 的警告列表，不阻断导出。 */
+export function checkCoverImages(layout: CoverLayout, dpi: number): Promise<string[]> {
+  return invokeCmd<string[]>("check_cover_images", { layout, dpi });
+}
+
 /* ---------- 封面布局生成（T1.6） ---------- */
 
 /** build_cover_layout 的返回：布局 + 写回 A/B 面后的歌单 */
@@ -375,4 +380,9 @@ export function exportCover(
   albumTitle?: string,
 ): Promise<ExportResult> {
   return invokeCmd<ExportResult>("export_cover", { layout, options, albumTitle: albumTitle ?? null });
+}
+
+/** 在系统文件管理器中打开导出文件（T3.2 结果卡）。 */
+export function openExported(path: string): Promise<void> {
+  return invokeCmd<void>("open_exported", { path });
 }

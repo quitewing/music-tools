@@ -1,8 +1,16 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { exportCover, pickFolder, previewCover, toBridgeError } from "../api/bridge";
+import {
+  checkCoverImages,
+  exportCover,
+  openExported,
+  pickFolder,
+  previewCover,
+  toBridgeError,
+} from "../api/bridge";
 import type { BridgeError, ExportResult } from "../api/types";
 import 错误横幅 from "../components/错误横幅";
+import { 格式化文件大小 } from "../utils/文件大小";
 import { 格式化时长 } from "../utils/时间";
 import { 使用项目 } from "../state/项目";
 
@@ -18,9 +26,11 @@ export default function 导出() {
   const [输出目录, 输出目录set] = useState("");
   const [结果, 结果set] = useState<ExportResult | null>(null);
   const [错误, 错误set] = useState<BridgeError | null>(null);
+  const [打开错误, 打开错误set] = useState<BridgeError | null>(null);
   const [进度, 进度set] = useState<string | null>(null);
   const [忙碌, 忙碌set] = useState(false);
   const [预览svg, 预览svgset] = useState<string>("");
+  const [封面图警告, 封面图警告set] = useState<string[]>([]);
 
   const 布局 = 项目?.coverLayout ?? null;
   const 歌单 = 项目?.trackList ?? null;
@@ -39,6 +49,17 @@ export default function 导出() {
   useState(() => {
     if (布局) void previewCover(布局).then(预览svgset).catch(() => {});
   });
+
+  // 封面图分辨率检查（T3.2，FR4-3）：布局或目标 DPI 变化时重查，警告不阻断导出
+  useEffect(() => {
+    if (!布局) {
+      封面图警告set([]);
+      return;
+    }
+    void checkCoverImages(布局, dpi)
+      .then(封面图警告set)
+      .catch(() => 封面图警告set([]));
+  }, [布局, dpi]);
 
   const 导出动作 = useCallback(async () => {
     if (!布局) return;
@@ -150,6 +171,15 @@ export default function 导出() {
                 约 {像素估算.w}×{像素估算.h} px
               </div>
             </div>
+            {封面图警告.length > 0 && (
+              <div className="banner warn">
+                <div style={{ flex: 1 }}>
+                  {封面图警告.map((w, i) => (
+                    <div key={i}>⚠ {w}</div>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="field">
               <label className="radio-line">
                 <input
@@ -211,8 +241,36 @@ export default function 导出() {
                   {结果.path}
                 </div>
                 <div className="muted" style={{ marginTop: 6, fontSize: 12 }}>
-                  {结果.pixelWidth}×{结果.pixelHeight} px
+                  {结果.pixelWidth}×{结果.pixelHeight} px ·{" "}
+                  {格式化文件大小(结果.fileSizeBytes)}
                 </div>
+                {结果.warnings.length > 0 && (
+                  <div className="banner warn" style={{ marginTop: 10 }}>
+                    <div style={{ flex: 1 }}>
+                      {结果.warnings.map((w, i) => (
+                        <div key={i}>⚠ {w}</div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                <div className="row" style={{ gap: 8, marginTop: 10 }}>
+                  <button
+                    className="btn sm"
+                    onClick={() => {
+                      打开错误set(null);
+                      void openExported(结果.path).catch((error) =>
+                        打开错误set(toBridgeError(error)),
+                      );
+                    }}
+                  >
+                    📂 打开文件
+                  </button>
+                </div>
+                {打开错误 && (
+                  <div className="banner error" style={{ marginTop: 8 }}>
+                    {打开错误.message}
+                  </div>
+                )}
                 <div className="banner info" style={{ marginTop: 10 }}>
                   装订提示：沿折线折叠，脊背对折后用双面胶固定。
                 </div>
@@ -222,13 +280,14 @@ export default function 导出() {
               <div className="card">
                 <h2>导出失败</h2>
                 <错误横幅 错误={错误} 可忽略={() => 错误set(null)} />
-                <button
-                  className="btn"
-                  style={{ marginTop: 10 }}
-                  onClick={() => void 导出动作()}
-                >
-                  重试
-                </button>
+                <div className="row" style={{ gap: 8, marginTop: 10 }}>
+                  <button className="btn" onClick={() => void 导出动作()}>
+                    重试
+                  </button>
+                  <button className="btn" onClick={() => void 选择目录()}>
+                    更改输出位置…
+                  </button>
+                </div>
               </div>
             )}
             <div className="card">
