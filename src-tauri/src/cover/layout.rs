@@ -229,6 +229,12 @@ pub fn resize_layout(
     height: f64,
     bleed: f64,
 ) -> CoverLayout {
+    // 是否恰为标准 J 卡尺寸：是则模板归位 "jcard"（点「标准 J 卡」按钮时
+    // 前端经本函数缩回标准尺寸，若不归位则标题/规格按钮永远显示自定义）。
+    let 标准 = (front_w - crate::cover::templates::JCARD_FRONT_W_MM).abs() < 0.01
+        && (back_w - crate::cover::templates::JCARD_BACK_W_MM).abs() < 0.01
+        && (spine_w - crate::cover::templates::JCARD_SPINE_W_MM).abs() < 0.01
+        && (height - crate::cover::templates::JCARD_FRONT_H_MM).abs() < 0.01;
     let resize_face = |face: &CoverFace, new_w: f64| -> CoverFace {
         let old_w = face.w_mm.max(0.01);
         let old_h = face.h_mm.max(0.01);
@@ -304,11 +310,15 @@ pub fn resize_layout(
         }
     };
     CoverLayout {
-        template: "custom".into(),
-        custom_size_mm: Some(crate::album::model::SizeMm {
-            width: front_w + back_w + spine_w,
-            height,
-        }),
+        template: if 标准 { "jcard".into() } else { "custom".into() },
+        custom_size_mm: if 标准 {
+            None
+        } else {
+            Some(crate::album::model::SizeMm {
+                width: front_w + back_w + spine_w,
+                height,
+            })
+        },
         bleed_mm: bleed,
         show_marks: layout.show_marks,
         faces: CoverFaces {
@@ -622,12 +632,26 @@ mod tests {
         assert_eq!(新.faces.spine.elements.len(), 1);
     }
 
-    #[test]
     fn 单首专辑_ab面至少一首在a() {
         let mut single = sample_10();
         single.tracks.truncate(1);
         let (_, updated) = layout_from_track_list(&single, None);
         assert_eq!(updated.tracks[0].side.as_deref(), Some("A"));
+    }
+
+    /// 回归：缩回标准 J 卡尺寸时模板归位 jcard、custom_size_mm 清空。
+    #[test]
+    fn 调整到标准尺寸_模板归位jcard() {
+        let (原, _) = layout_from_track_list(&sample_10(), None);
+        // 先放大成自定义
+        let 自定义 = resize_layout(&原, 80.0, 30.0, 15.0, 110.0, 3.0);
+        assert_eq!(自定义.template, "custom");
+        // 再缩回标准 J 卡尺寸 → 模板归位 jcard、custom_size_mm 清空
+        let 回标准 = resize_layout(&自定义, 65.0, 25.0, 13.5, 101.5, 3.0);
+        assert_eq!(回标准.template, "jcard");
+        assert!(回标准.custom_size_mm.is_none());
+        // 内容仍保留
+        assert!(!回标准.faces.front.elements.is_empty());
     }
 
     /// 回归：长专辑名（如「其实你不懂我的心」）标题区不得溢出/压住歌手行。

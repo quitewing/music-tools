@@ -21,6 +21,26 @@ const 版面名: Record<版面, string> = { front: "正面封面", back: "内折
 /** 支持的封面图扩展名 */
 const 图片后缀 = /\.(jpe?g|png|webp)$/i;
 
+/**
+ * 从布局反推自定义尺寸面板的显示值。
+ * 布局只存 customSizeMm（正面+内折页+书脊的总宽与统一高），无三面分宽；
+ * 自定义布局时按标准 J 卡比例拆分总宽，标准 J 卡时直接给标准值。
+ * 这样「下次进来」面板显示的就是已保存布局的实际尺寸，而非硬编码默认值。
+ */
+function 从布局取自定义值(布局: CoverLayout | null) {
+  if (!布局 || 布局.template !== "custom" || !布局.customSizeMm) {
+    return { 正面宽: 65, 内折页宽: 25, 书脊宽: 13.5, 高: 101.5, 出血: 3 };
+  }
+  const 总宽 = 布局.customSizeMm.width;
+  const 高 = 布局.customSizeMm.height;
+  // 按标准 J 卡三面比例（65 : 25 : 13.5）拆分总宽
+  const 比例和 = 65 + 25 + 13.5;
+  const 正面宽 = Math.round((总宽 * (65 / 比例和)) * 10) / 10;
+  const 书脊宽 = Math.round((总宽 * (13.5 / 比例和)) * 10) / 10;
+  const 内折页宽 = Math.round((总宽 - 正面宽 - 书脊宽) * 10) / 10;
+  return { 正面宽, 内折页宽, 书脊宽, 高, 出血: 布局.bleedMm };
+}
+
 /** 不可变更新某个面的元素列表 */
 function 更新面元素(
   layout: CoverLayout,
@@ -333,21 +353,24 @@ export default function 封面设计() {
     选中下标set(null);
   }, [布局, 当前版面, 选中下标]);
 
+  // 标记开关以布局为唯一事实源（避免与布局状态脱同步导致点击无效）
+  useEffect(() => {
+    if (布局) 显示标记set(布局.showMarks);
+  }, [布局]);
+
   const 切换标记 = useCallback(() => {
     if (!布局) return;
     布局set({ ...布局, showMarks: !布局.showMarks });
-    显示标记set(!布局.showMarks);
   }, [布局]);
 
   // 自定义尺寸面板（内嵌，替代 window.prompt——Tauri 窗口中 prompt 可能不弹出）
   const [自定义面板, 自定义面板set] = useState(false);
-  const [自定义值, 自定义值set] = useState({
-    正面宽: 65,
-    内折页宽: 25,
-    书脊宽: 13.5,
-    高: 101.5,
-    出血: 3,
-  });
+  const [自定义值, 自定义值set] = useState(() => 从布局取自定义值(null));
+
+  /** 恢复已保存布局/应用自定义后，把面板值同步为布局实际尺寸 */
+  useEffect(() => {
+    自定义值set(从布局取自定义值(布局));
+  }, [布局]);
 
   const 应用自定义 = useCallback(async () => {
     const { 正面宽, 内折页宽, 书脊宽, 高, 出血 } = 自定义值;
